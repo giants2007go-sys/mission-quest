@@ -264,7 +264,8 @@ const stad=()=>STAD[S.stad];
 function fatigueMul(p){return 1-Math.min(100,p.fat||0)/100*0.3}
 function pitcherDayVal(p){const q={...p,st:{...p.st,v:Math.round(p.st.v*fatigueMul(p)),k:Math.round(p.st.k*fatigueMul(p))}};return val(q)}
 function starters(){return pitchers().filter(p=>p.role==='SP')}
-function relievers(){return pitchers().filter(p=>p.role!=='SP'&&!p.mop)}
+function relievers(){return pitchers().filter(p=>p.role!=='SP'&&!p.mop&&!p.bh)}
+function behinds(){return pitchers().filter(p=>p.role!=='SP'&&p.bh&&!p.mop)}
 function mopUps(){return pitchers().filter(p=>p.role!=='SP'&&p.mop)}
 function teamPower(todaySP){
   const h=lineup().reduce((a,p,i)=>a+val(p)*ORD[i],0);
@@ -753,7 +754,7 @@ function gameLineup(rot){const DH=S.dh!==false,OHT=S.oht!==false,L0=lineup();
   const off=!DH||(tw&&L0.includes(tw)&&!OHT);if(!off)return {L:L0,ps:-1,tw,off};
   const twAt=tw?L0.indexOf(tw):-1,L=L0.filter(x=>x!==tw).slice(0,8),pb=tw||(rot?asBat(rot):null);if(!pb)return {L:L0,ps:-1,tw,off:false};
   const ps=S.pslot!=null?Math.min(8,S.pslot):twAt>=0&&twAt<9?Math.min(twAt,8):8;L.splice(ps,0,pb);return {L,ps,tw,off,bench:hitters().filter(x=>!L.includes(x)&&x!==tw)}}
-function simGame(st,rot,lg,R=Math.random,oi=0){const op0=oppOf(st),GL=gameLineup(rot),L=GL.L,rl=relievers().concat(mopUps()),n=Math.max(.05,op0.n),T=v=>cl(.5*Math.pow(Math.max(v,.001)/n,SG),0,4.0),pq0=Math.max(.05,op0.P.q),pk0=Math.max(.05,op0.P.k);
+function simGame(st,rot,lg,R=Math.random,oi=0){const op0=oppOf(st),GL=gameLineup(rot),L=GL.L,rl=relievers().concat(behinds(),mopUps()),n=Math.max(.05,op0.n),T=v=>cl(.5*Math.pow(Math.max(v,.001)/n,SG),0,4.0),pq0=Math.max(.05,op0.P.q),pk0=Math.max(.05,op0.P.k);
   const OR=oppRoster(st),op={n,B:OR.B,def:OR.def},opOff=S.dh===false;
   const rel=b=>({...b,m:T(b.m),p:T(b.p),r:T(b.r),f:T(b.f),c:T(b.c),a:T(b.a)}),relP=x=>x&&({...x,q:cl(.5*Math.pow(Math.max(x.q,.001)/pq0,SG),0,4.0),k:cl(.5*Math.pow(Math.max(x.k,.001)/pk0,SG),0,4.0)});
   const my=L.map(p=>({...rel(bR(p)),box:lg?{ab:0,h:0,hr:0,rbi:0,sb:0,r:0,bb:0,so:0,tb:0}:null,ref:p})),myDef=(()=>{const pm=posMapFor(GL);let f=0,a=0,aw=0,ca=.12;const fl=[],seen=new Set();my.forEach(x=>{const pos=pm[x.id];if(!PSK[pos])return;seen.add(pos);const k=pskR(x,pos)*posPen(x.ref,pos);f+=PW8[pos]*k;fl.push({p:x.ref,w:PW8[pos]*Math.max(.05,1.3-k)});
@@ -761,25 +762,26 @@ function simGame(st,rot,lg,R=Math.random,oi=0){const op0=oppOf(st),GL=gameLineup
   const BX=()=>lg?{ab:0,h:0,hr:0,rbi:0,sb:0,r:0,bb:0,so:0,tb:0}:null;const opB=op.B.map((b,i)=>({...b,box:BX(),pz:OPOS[i]}));if(opOff)opB[8]={name:OR.rot[oi%5].name,t:'投手',m:.12,p:.08,r:.3,f:.5,c:.5,a:.5,bal:1,box:BX(),pz:'投'};const allOp=opB.slice(),oplog=new Map();const allMy=my.slice(),sp=relP(pR(rot)),ip=rot?(rl.length?cl(Math.round(5+(rot.st.s||0)/255*4-(rot.fat||0)/40)+((tE(rot).st||0)>=.03?1:0),4,9):9):9;
   const us={i:0},them={i:0},ls=[[],[]],evs=[];let A=0,B=0,H=[0,0],E=[0,0];
   const plog=new Map();const use=(p,t,role)=>{if(!p.ref)return;const k=plog.get(p.ref)||{outs:0,er:0,so:0,h:0,bb:0,r:0,pc:0,role,ord:plog.size};k.outs+=3;k.er+=t.er;k.so+=t.so;k.h+=t.h;k.bb+=t.bb;k.r+=t.runs;k.pc+=t.pc;plog.set(p.ref,k)};
-  const RP=rl.map((x,i)=>({ref:x,P:relP(pR(x)),role:x.mop?'敗戦処理':i===0?'抑え':i===1?'セットアッパー':isLong(x)?'ロング':'中継ぎ',ok:pAvail(x),used:false}));let svOpp=false,cloIn=null;
+  const RP=rl.map((x,i)=>({ref:x,P:relP(pR(x)),role:x.mop?'敗戦処理':x.bh?'ビハインド':i===0?'抑え':i===1?'セットアッパー':isLong(x)?'ロング':'中継ぎ',ok:pAvail(x),used:false}));let svOpp=false,cloIn=null;
   const PL=rot?spLimit(rot):100;let mySP=true,myRA=0,myOut=0,myKO=null,cur=null,curPc=0,spPc=0,early=false;const oSP=OR.rot[oi%5];let opSP=true,opRA=0,opOut=0,opKO=null;
   const pickRP=(inn,lead)=>{const av=RP.filter(r=>!r.used&&r.ok),any=RP.filter(r=>!r.used);const by=role=>av.find(r=>r.role===role);let r=null;
-    if(inn>=4&&lead<=-4)r=by('敗戦処理');
+    /* 3点差以上のビハインド：ビハインド救援。5点差以上か、ビハインド陣がいなければ敗戦処理 */
+    if(lead<=-3){if(lead<=-5)r=by('敗戦処理');if(!r)r=av.filter(x=>x.role==='ビハインド').sort((a,b)=>val(b.ref)-val(a.ref))[0];if(!r)r=by('敗戦処理');return r||null}
+    /* リードか2点差以内：勝ちパターン */
     if(!r&&inn>=9&&lead>=0&&lead<=3)r=by('抑え');
     if(!r&&inn===8&&lead>=-1&&lead<=3)r=by('セットアッパー');
     if(!r&&early&&inn<=6)r=by('ロング');
-    if(!r&&lead<=-4)r=av.filter(x=>x.role==='中継ぎ'||x.role==='ロング').sort((a,b)=>val(a.ref)-val(b.ref))[0];
     if(!r)r=av.filter(x=>x.role==='中継ぎ'||x.role==='ロング').sort((a,b)=>val(b.ref)-val(a.ref))[0];
-    if(!r&&inn>=8&&lead>=-1&&lead<=4)r=by('セットアッパー')||by('抑え');if(!r)r=by('敗戦処理');return r||null};
+    if(!r&&inn>=8&&lead>=-1&&lead<=4)r=by('セットアッパー')||by('抑え');return r||null};
   for(let inn=1;inn<=18;inn++){
     // 表：相手の攻撃（うちの投手）
-    if(mySP&&rl.length&&(inn>9||spPc>=PL-12||myRA>=(inn<=4?5:4)+Math.round((rot&&rot.st.s||0)/255*2))){mySP=false;if(inn<=6&&spPc<PL-12)myKO=inn;early=inn<=5}
+    if(mySP&&rl.length&&(inn>9||spPc>=PL+(myRA<=Math.max(1,Math.floor((inn-1)/3))&&A>=B?10:0)||myRA>=(inn<=4?5:4)+Math.round((rot&&rot.st.s||0)/255*2))){mySP=false;if(inn<=6&&spPc<PL)myKO=inn;early=inn<=5}
     let pit,role='先発';
     if(mySP||!rl.length)pit=fadePc(sp,spPc,PL);
-    else{const lead=A-B,keep=cur&&(cur.role==='ロング'&&curPc<30+(cur.ref.st.s||0)/255*40&&inn<=7||cur.role==='敗戦処理'&&lead<=-3&&curPc<45+(cur.ref.st.s||0)/255*45);
-      if(!keep){let r=pickRP(inn,lead);if(!r&&!cur){const PR={'中継ぎ':0,'ロング':1,'セットアッパー':2,'抑え':3,'敗戦処理':4},fb=RP.filter(x=>!x.used&&x.ok).sort((a,b)=>PR[a.role]-PR[b.role]);r=fb[0]}if(r){r.used=true;cur=r;curPc=0;if(r.role==='抑え'&&cloIn==null){cloIn=inn;svOpp=lead>0}}}
+    else{const lead=A-B,keep=cur&&(cur.role==='ロング'&&curPc<30+(cur.ref.st.s||0)/255*40&&inn<=7||cur.role==='敗戦処理'&&lead<=-3&&curPc<45+(cur.ref.st.s||0)/255*45||cur.role==='ビハインド'&&lead<=-3&&curPc<32);
+      if(!keep){let r=pickRP(inn,lead);if(r){r.used=true;cur=r;curPc=0;if(r.role==='抑え'&&cloIn==null){cloIn=inn;svOpp=lead>0}}}
       if(!cur)mySP=true;
-      pit=cur?fadePc(cur.P,curPc,cur.role==='ロング'||cur.role==='敗戦処理'?75:40):fadePc(sp,spPc,PL);role=cur?cur.role:'先発'}
+      pit=cur?fadePc(cur.P,curPc,cur.role==='ロング'||cur.role==='敗戦処理'?75:cur.role==='ビハインド'?50:40):fadePc(sp,spPc,PL);role=cur?cur.role:'先発'}
     const t=half(opB,them,pit,myDef,R,lg);B+=t.runs;H[1]+=t.h;E[0]+=t.e;ls[1].push(t.runs);use(pit,t,role);if(mySP||!rl.length){myRA+=t.runs;myOut+=3;spPc+=t.pc}else curPc+=t.pc;
     if(lg){let le=null;t.ev.forEach(e=>{if(e.k==='e')le=pickFl(myDef.fl,R)||pick(L,R);evs.push({...e,inn,top:1,pit:pit.name,emy:e.k==='e'||e.k==='er'?le:null})});if(t.runs)evs.push({k:'ir',inn,top:1,n:t.runs})}
     if(inn>=9&&A>B){ls[0].push('x');break}
@@ -956,10 +958,10 @@ function vP(){
     note=`<div class="mut" style="margin:-2px 0 6px">${S.dh===false?'DHなし':'大谷ルールなし（二刀流が先発の日はDH解除）'}：投手の打順も ≡ で動かせます</div>`}
   else rows=hs.map((p,i)=>prow(p,i,null,null,i<9?posSel(p,PM):'')).join('');
   let h=`<div class="sec">野手（打順）<span>${hs.length}人・${S.dh===false?'DHなし':'DHあり'}</span></div>${note}<div class="mut" style="margin:-2px 2px 6px;font-size:11px">守備アイコンを長押しして、入れ替えたい人のアイコンへ（タップ→タップでも可）。<span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#3f7fd6"></span>内野 <span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#2f9e6a"></span>外野 <span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#d9621a"></span>捕手 <span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#8a7fb0"></span>DH${Object.keys(S.pmap||{}).length?` <button class="btn s" style="padding:2px 8px;font-size:11px" data-a="pzauto">自動に戻す</button>`:''}</div><div class="dg" data-g="B">${rows}</div>`+(hs.length?'':'<div class="empty">野手がいません</div>');
-  const sps=starters(),rps=relievers(),mus=mopUps(),cur=sps.length?(S.rot||0)%sps.length:0,gn=S.gno||0,played=S.mday===bbD();
+  const sps=starters(),rps=relievers(),bhs=behinds(),mus=mopUps(),cur=sps.length?(S.rot||0)%sps.length:0,gn=S.gno||0,played=S.mday===bbD();
   const spRow=(p,i)=>{const k=(i-cur+sps.length)%sps.length,lim=spLimit(p);return prow(p,i,null,i===0?'エース':'先発'+(i+1),`<span class="pill ${k===0?'y':''}" style="font-size:10px">${k===0?(played?'次の試合で先発':'今日の先発'):k+'試合後に先発'}</span> <span class="mut" style="font-size:10px">目安${lim}球</span>`)};
-  const rpRow=(p,i)=>{const role=p.mop?'敗戦処理':i===0?'抑え':i===1?'セットアッパー':isLong(p)?'ロング':'中継ぎ',ok=pAvail(p),yest=p.lg===gn-1;return prow(p,i,null,role,`${ok?'':`<span class="pill r" style="font-size:10px">${(p.fat||0)>=80||p.rest===(S.gno||0)?'疲労で休養':'3連投のため休養'}</span>`}${yest&&ok?` <span class="pill" style="font-size:10px">連投${p.cd||1}</span>`:''}${role==='ロング'?' <span class="mut" style="font-size:10px">スタミナ◎・序盤の降板時に長いイニングを担当</span>':''}${role==='敗戦処理'?' <span class="mut" style="font-size:10px">4回以降・4点差以上のビハインドで登板し、2点差以内になるまで投げる。ほかの場面では投げない（最後の手段のみ）</span>':''}`)};
-  h+=`<div class="sec">投手<span>${ps.length}人</span></div><div class="dg" data-g="P"><div class="psec">先発ローテーション（${sps.length}人）</div>`+sps.map(spRow).join('')+`<div class="row sep" data-id="__SEP"><b>ブルペン（${rps.length}人）</b><span class="mut" style="font-size:11px">1番上が抑え・2番目がセットアッパー。この線をまたいで動かすと先発⇔救援が入れ替わります</span></div>`+rps.map(rpRow).join('')+`<div class="row sep" data-id="__MOP" style="border-color:#8a7fb0;background:#efeaf8"><b>敗戦処理（${mus.length}人）</b><span class="mut" style="font-size:11px">ここに置いた投手は大差のビハインド専用。1人いれば十分です</span></div>`+mus.map((p,i)=>rpRow(p,i)).join('')+'</div>'+(ps.length?'':'<div class="empty">投手がいません。野手を「投手に回す」こともできます</div>');
+  const rpRow=(p,i)=>{const role=p.mop?'敗戦処理':p.bh?'ビハインド':i===0?'抑え':i===1?'セットアッパー':isLong(p)?'ロング':'中継ぎ',ok=pAvail(p),yest=p.lg===gn-1;return prow(p,i,null,role,`${ok?'':`<span class="pill r" style="font-size:10px">${(p.fat||0)>=80||p.rest===(S.gno||0)?'疲労で休養':'3連投のため休養'}</span>`}${yest&&ok?` <span class="pill" style="font-size:10px">連投${p.cd||1}</span>`:''}${role==='ロング'?' <span class="mut" style="font-size:10px">スタミナ◎・序盤の降板時に長いイニングを担当</span>':''}${role==='ビハインド'?' <span class="mut" style="font-size:10px">3点差以上のビハインドで登板</span>':''}${role==='敗戦処理'?' <span class="mut" style="font-size:10px">5点差以上のビハインド、またはビハインド陣がいないとき（3点差以上）に登板</span>':''}`)};
+  h+=`<div class="sec">投手<span>${ps.length}人</span></div><div class="dg" data-g="P"><div class="psec">先発ローテーション（${sps.length}人）</div>`+sps.map(spRow).join('')+`<div class="row sep" data-id="__SEP"><b>勝ちパターン（${rps.length}人）</b><span class="mut" style="font-size:11px">リードか2点差以内で登板。1番上が抑え・2番目がセットアッパー。この線をまたぐと先発⇔救援が入れ替わります</span></div>`+rps.map(rpRow).join('')+`<div class="row sep" data-id="__BH" style="border-color:#d9821a;background:#fff2e2"><b>ビハインド救援（${bhs.length}人）</b><span class="mut" style="font-size:11px">3点差以上のビハインドで登板。勝ちパの消耗を防ぎます</span></div>`+bhs.map(rpRow).join('')+`<div class="row sep" data-id="__MOP" style="border-color:#8a7fb0;background:#efeaf8"><b>敗戦処理（${mus.length}人）</b><span class="mut" style="font-size:11px">5点差以上のビハインド、またはビハインド陣がいないときに登板。救援が誰もいなければ先発が続投します</span></div>`+mus.map((p,i)=>rpRow(p,i)).join('')+'</div>'+(ps.length?'':'<div class="empty">投手がいません。野手を「投手に回す」こともできます</div>');
   h+=restCard()+scdCard();
   h+=`<div class="mut" style="margin-top:8px">左の ≡ をつかんで上下に動かすと並べ替えられます。上から順に打順・先発ローテーション・救援の役割が決まります。休ませたい選手は「育成」画面の💤から休み枠へ。</div>`;
   return h;
@@ -1193,8 +1195,8 @@ function mkAll(r,i){const p=mk(r,i);if(!r[16])return [p];
   if(o.pos==='B'){o.bal=r[3];o.st=snapB({m:r[4],p:r[5],r:r[6],a:r[7],f:r[8],c:r[9]})}else{o.role=starters().length<5?'SP':'RP';o.ps=genArs(r[13],hs(r[0]),r[19]);o.st={v:vOf(r[10]),k:r[11],s:r[12],b:bOf(o.ps)}}
   p.twin=o.id;p.tw=r[16];return [p,o]}
 function applyOrder(g,ids){
-  if(g==='P'){let si=ids.indexOf('__SEP'),mi=ids.indexOf('__MOP');if(si<0)si=1e9;if(mi<0)mi=1e9;const pid=ids.filter(x=>S.roster.some(p=>p.id===x&&p.pos==='P')),ps=pid.map(id=>S.roster.find(p=>p.id===id)),ords=ps.map(p=>p.ord).sort((a,b)=>a-b);
-    ps.forEach((p,k)=>{const at=ids.indexOf(p.id);p.ord=ords[k];p.role=at<si?'SP':'RP';p.mop=at>mi&&at>si});if(ps.length&&!ps.some(p=>p.role==='SP')){ps[0].role='SP';ps[0].mop=false}
+  if(g==='P'){const SEPS=['__SEP','__BH','__MOP'].map(k=>[k,ids.indexOf(k)]).filter(x=>x[1]>=0),grp=at=>{let g0=null,b=-1;SEPS.forEach(([k,i])=>{if(i<at&&i>b){b=i;g0=k}});return g0};let si=ids.indexOf('__SEP'),mi=ids.indexOf('__MOP');if(si<0)si=1e9;if(mi<0)mi=1e9;const pid=ids.filter(x=>S.roster.some(p=>p.id===x&&p.pos==='P')),ps=pid.map(id=>S.roster.find(p=>p.id===id)),ords=ps.map(p=>p.ord).sort((a,b)=>a-b);
+    ps.forEach((p,k)=>{const at=ids.indexOf(p.id),G=grp(at);p.ord=ords[k];p.role=G?'RP':'SP';p.mop=G==='__MOP';p.bh=G==='__BH'});if(ps.length&&!ps.some(p=>p.role==='SP')){ps[0].role='SP';ps[0].mop=false;ps[0].bh=false}
     const nSP=ps.filter(p=>p.role==='SP');nSP.slice(6).forEach(p=>p.role='RP')}
   else{const pi=ids.indexOf('__P');if(pi>=0)S.pslot=Math.min(8,pi);const hid=ids.filter(x=>x!=='__P'&&S.roster.some(p=>p.id===x&&p.pos==='B')),hs=hid.map(id=>S.roster.find(p=>p.id===id)),ords=hs.map(p=>p.ord).sort((a,b)=>a-b);hs.forEach((p,k)=>p.ord=ords[k])}
   PVC=null;save();render()}
