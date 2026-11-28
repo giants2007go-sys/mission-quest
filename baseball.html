@@ -184,7 +184,7 @@ function pStam(p){const I=arsInfo(p),u=I.us,g=t=>u[t]||0,sl5=I.L.some(o=>o.t==='
 const hasDrop=p=>ars(p).some(o=>DROP[o.t]&&o.l>=3);
 const bestP=p=>{const a=ars(p);return a.length?a.reduce((x,o)=>pEff(p,o)>pEff(p,x)?o:x):null};
 const arsS=p=>ars(p).map(o=>PTY[o.t][1]+o.l).join(' ');
-const LRNX=[1,3,8,20],learnC=(p,t)=>Math.round(PTY[t][4]*(LRNX[ars(p).length]||20)*disc(p));
+const LRNX=[1,4,15,40],learnC=(p,t)=>Math.round(PTY[t][4]*(LRNX[ars(p).length]||20)*disc(p));
 const pCost=(o,p)=>Math.round(PLV[o.l-1]*PTY[o.t][3]*disc(p));
 /* ===== 球団の歩み（物語） ===== */
 const STY=DATA.story||{};
@@ -212,7 +212,14 @@ const CLB={'草野球':2,'社会人':3,'プロ':5,'メジャー':8};
 const SROLE={sales:['営業','資金','球団職員'],coach:['コーチ','練習Pt','球団職員'],eye:['目利き','掘り出し物枠','スカウト'],nego:['交渉','契約・レンタル割引','スカウト']};
 const STF_MAX=5,SCT_MAX=3;
 function buffs(){const s=S.staff||[],sum=r=>Math.min(30,s.filter(x=>x.role===r).reduce((a,x)=>a+(CLB[x.cls]||2),0));return {sales:sum('sales'),coach:sum('coach'),nego:sum('nego'),eye:s.filter(x=>x.role==='eye').length}}
-const price=i=>DATA.db[i][15]*3.75*(1-buffs().nego/100);
+const TWV={};const twoV=i=>{if(TWV[i]!=null)return TWV[i];const r=DATA.db[i];let v=0;try{if(r[16]&&r[1]==='B'&&r[10]!=null)v=val(pitOf(i));else if(r[16]&&r[1]==='P'&&r[4]!=null)v=val({pos:'B',bal:r[3]||2,st:snapB({m:r[4],p:r[5],r:r[6],a:r[7],f:r[8],c:r[9]})})}catch(e){v=0}return TWV[i]=v};
+/* 球種が多い投手は値段に上乗せ（CRは変えない）：1種×1.0・2種×1.25・3種×1.6・4種×2.2 */
+const ARSM=[1,1,1.25,1.6,2.2],nPs=i=>{const r=DATA.db[i];try{return (r[1]==='P'?dbP(i):r[16]&&r[10]!=null?pitOf(i):{ps:[]}).ps.length}catch(e){return 0}},arsMul=i=>ARSM[Math.min(4,nPs(i))]||1;
+const twoMul=i=>Math.min(4,1+twoV(i)*(DATA.db[i][1]==='B'?arsMul(i):1)/Math.max(1,dbVal(i)));
+/* 基準価格の下限：同じ階級の野手の「CRあたり単価」の中央値を基準に、投手はその8割。そこから2割以上安い選手だけを引き上げる（値下げはしない） */
+const basePrice=i=>DATA.db[i][15]*3.75*twoMul(i);let FAIR=null;
+const fairRate=c=>{if(!FAIR){FAIR={};const g={};DATA.db.forEach((r,i)=>{if(r[1]!=='B'||r[22]||r[17])return;(g[r[2]]=g[r[2]]||[]).push(basePrice(i)/Math.max(1,dbVal(i)+twoV(i)))});for(const k in g){const a=g[k].sort((x,y)=>x-y);FAIR[k]=a[a.length>>1]}}return FAIR[c]||0};
+const price=i=>{const r=DATA.db[i],b=basePrice(i),f=r[22]?0:fairRate(r[2])*(r[1]==='P'?.8:1)*(dbVal(i)+twoV(i))*.8;return Math.max(b,f)*(r[1]==='P'?arsMul(i):1)*(1-buffs().nego/100)};
 const isSp=i=>!!DATA.db[i][17];
 
 /* ===== 状態 ===== */
@@ -1161,7 +1168,7 @@ function vS(){
   h+=tradeCard()+exCard()+`<div class="sec">スカウト候補一覧</div>`;
   let gp='';h+=ids.map(i=>{const r=DATA.db[i],fund=price(i),hd=r[1]!==gp?(gp=r[1],`<div class="psec" style="margin:8px 2px 4px;font-weight:800;font-size:13px">${r[1]==='B'?'野手':'投手'}（契約金の安い順）</div>`):'',sal=r[14],v=dbVal(i),q=v/ref,L=k=>dn(k,r[{m:4,p:5,r:6,a:7,f:8,c:9}[k]]).replace(' ','');const db_=`${r[1]==='B'?'適正 '+natLabel(dbP(i))+'・':''}弾道${r[3]}・ミ${L('m')} パ${L('p')} 走${L('r')} 肩${L('a')} 守${L('f')} 捕${L('c')}`,dp_=`${r[10]}km/h コン${rank(r[11])}${r[11]} スタ${rank(r[12])}${r[12]}<br>球種 ${genArs(r[13],hs(r[0]),r[19]).map(o=>PTY[o.t][1]+o.l).join(' ')}`;const d=r[16]?(r[1]==='B'?db_+'<br>投：'+dp_:dp_+'<br>打：'+db_):(r[1]==='B'?db_:dp_);
     const tag=q<.9?['控え級','']:q<=1.25?['即戦力','y']:['大物','r'];
-    return hd+`<div class="row"${isSp(i)?' style="border-color:var(--y);border-style:solid"':''}><span class="pill">${r[1]==='B'?'野手':'投手'}</span><div class="nm">${esc(r[0])} ${nomIs(i)?'<span class="pill r">🔭 指名</span> ':''}${isSp(i)?`<span class="pill y">掘り出し物・${esc(r[18])}</span>`:`<span class="pill ${tag[1]}">${tag[0]}</span>`}${r[16]?` <span class="pill" style="background:#d8c9f0">${r[16]===2?'二刀流':(r[1]==='B'?'投手は一応':'打撃は一応')}</span>`:''}<small>${d}<br>CR ${fmt(v)}　年俸 ${money(sal)}　${esc(r[2])}${(()=>{const tm=teamOf(i);return tm?`<br>所属：<b>${esc(tm.t)}</b>（${roleL(tm)}）`:'<br>所属：フリー'})()}</small></div><div style="display:flex;flex-direction:column;gap:4px"><button class="btn ${S.cash>=fund?'g':''}" data-a="buy" data-i="${i}" ${S.cash<fund?'disabled':''}>契約 ${money(fund)}</button><button class="btn s" data-a="rent" data-i="${i}" ${S.cash<fund/5?'disabled':''}>3日レンタル ${money(fund/5)}</button></div></div>`}).join('')||'<div class="empty">今日の候補は全員獲得しました。明日また来てください</div>';
+    return hd+`<div class="row"${isSp(i)?' style="border-color:var(--y);border-style:solid"':''}><span class="pill">${r[1]==='B'?'野手':'投手'}</span><div class="nm">${esc(r[0])} ${nomIs(i)?'<span class="pill r">🔭 指名</span> ':''}${isSp(i)?`<span class="pill y">掘り出し物・${esc(r[18])}</span>`:`<span class="pill ${tag[1]}">${tag[0]}</span>`}${r[16]?` <span class="pill" style="background:#d8c9f0">${r[16]===2?'二刀流':(r[1]==='B'?'投手は一応':'打撃は一応')}</span>`:''}<small>${d}<br>CR ${fmt(v)}${twoV(i)?`（${r[1]==='B'?'投':'打'} ${fmt(twoV(i))}）`:''}　年俸 ${money(sal)}　${esc(r[2])}${(()=>{const tm=teamOf(i);return tm?`<br>所属：<b>${esc(tm.t)}</b>（${roleL(tm)}）`:'<br>所属：フリー'})()}</small></div><div style="display:flex;flex-direction:column;gap:4px"><button class="btn ${S.cash>=fund?'g':''}" data-a="buy" data-i="${i}" ${S.cash<fund?'disabled':''}>契約 ${money(fund)}</button><button class="btn s" data-a="rent" data-i="${i}" ${S.cash<fund/5?'disabled':''}>3日レンタル ${money(fund/5)}</button></div></div>`}).join('')||'<div class="empty">今日の候補は全員獲得しました。明日また来てください</div>';
   return h;
 }
 function vB(){
