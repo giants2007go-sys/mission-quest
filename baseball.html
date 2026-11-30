@@ -245,11 +245,13 @@ const unitOf=(k,x)=>k==='v'?kmh(x):k==='b'?brk(x):LVK[k]?lvOf(x):x;
 const maxU=k=>k==='v'?169:k==='b'?7:LVK[k]?15:255;
 const toIdx=(k,u)=>k==='v'?vOf(u):k==='b'?Math.round(u/7*255):LVK[k]?u*17:u;
 const r10=x=>Math.round(x/10)*10,pwC=u=>r10(1200*Math.exp(Math.log(80000/1200)/255*u)),ksC=u=>r10(1000*Math.exp(Math.log(30)/255*u));
+/* 今のランクで必要Ptに倍率：G×1・F×1.5・E×2・D×2.5・C×3・B×3.5・A/S×4（球速・変化量は対象外） */
+const RKM={G:1,F:1.5,E:2,D:2.5,C:3,B:3.5,A:4,S:4};
 function costUnit(k,u){
   if(k==='v')return Math.max(5000+(u-120)*250,velC(u));
-  if(LVK[k])return LCOST[Math.max(0,Math.min(13,u-1))];
+  if(LVK[k])return LCOST[Math.max(0,Math.min(13,u-1))]*RKM[LR(u)];
   if(k==='b'){let c=0;for(let x=toIdx('b',u);x<toIdx('b',u+1);x++)c+=genC(x);return c}
-  return k==='p'?pwC(u):ksC(u);
+  return (k==='p'?pwC(u):ksC(u))*RKM[rank(u)];
 }
 function costOne(p,k,x){return Math.round(costUnit(k,unitOf(k,x))*disc(p))}
 function costN(p,k,n){const u=unitOf(k,p.st[k]);let c=0;for(let v=u;v<Math.min(u+n,maxU(k));v++)c+=costUnit(k,v);return Math.round(c*disc(p))}
@@ -258,7 +260,8 @@ const baseId=p=>p.twinOf||p.id;
 const isOff=p=>(S.off||[]).includes(baseId(p));
 const suspN=p=>Math.max(0,((S.susp||{})[baseId(p)]||0)-(S.gno||0));
 const injN=p=>Math.max(0,((S.inj||{})[baseId(p)]||0)-(S.gno||0));
-const isOut=p=>isOff(p)||suspN(p)>0||injN(p)>0;
+const lendTo=p=>{const e=(S.lend||{})[baseId(p)];return e&&e.end>=bbD()?e:null};
+const isOut=p=>isOff(p)||suspN(p)>0||injN(p)>0||!!lendTo(p);
 const hitters=()=>S.roster.filter(p=>p.pos==='B'&&!isOut(p)).sort((a,b)=>a.ord-b.ord);
 const heads=()=>S.roster.filter(p=>!p.twinOf&&!p.rent).length;
 const allH=()=>S.roster.filter(p=>!p.twinOf).length;
@@ -391,6 +394,11 @@ function compCard(){const ci=compOf(S.lv);if(ci<0)return '';const C=COMP[ci],m=c
     sd.map((x,i)=>`<tr class="${x.n==='__us'?'us':''} ${i===C.cut-1?'cut':''}"><td>${i+1}</td><td>${x.n==='__us'?'うちの球団':esc(x.n)}</td><td>${x.w}</td><td>${x.l}</td><td>${(x.w+x.l)?x.p.toFixed(3).replace(/^0/,''):'-'}</td><td>${i?(((top.w-top.l)-(x.w-x.l))/2).toFixed(1):'-'}</td></tr>`).join('')+`</table><div class="mut" style="font-size:11px;margin-top:4px">赤い線より上が通過圏内。全日程を終えた時点の順位で判定。${C.single?'各チームと1試合':'各チームとホーム'+C.g+'試合・ビジター'+C.g+'試合を1チームずつ順番に。H＝ホーム、V＝ビジター（球場バフはホームだけ）'}</div>`}
   else if(C.t==='S'){h+=`vs <b>${esc(st[4])}</b>　${m.card.w}勝${m.card.l}敗<div class="mut">3連戦で2勝すれば次のカードへ。負け越したら同じカードをもう一度</div>`}
   else{const sr=m.ser,need=needW(C,S.lv),o=gameRow();h+=`<div>${esc(isWS(S.lv)?'ワールドシリーズ':st[1])}　vs <b>${esc(o[4])}</b></div><div style="font-size:22px;font-weight:800;margin:4px 0">${sr.w} - ${sr.l}</div><div class="mut">${need>1?need+'勝で突破・'+need+'敗で敗退':'一発勝負'}${sr.adv?'（'+(sr.adv==='us'?'リーグ1位のアドバンテージ1勝つき':'相手にアドバンテージ1勝')+'）':''}${isWS(S.lv)?'　第'+(sr.g+1)+'戦へ':''}</div>`}
+  if(S.lv>=5&&!compWaiting()){const r=rsvNow(),fm=ffMax(),cf=Math.min(fm,Math.floor(S.cash/RSV$)+(r?r.ff:0));
+    h+=`<div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--ln)"><b style="font-size:13px">📅 次の朝（5:30）の予約</b>
+    <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><div style="flex:1;font-size:12px">⚾ ダブルヘッダー<br><span class="mut" style="font-size:11px">${money(RSV$)}・2試合目は疲労回復なし</span></div>${r&&r.dh?`<button class="btn s" data-a="rsvdh" data-v="0">予約中（取消）</button>`:`<button class="btn ${S.cash>=RSV$&&starters().length>=2?'g':''}" data-a="rsvdh" data-v="1" ${S.cash>=RSV$&&starters().length>=2?'':'disabled'}>予約</button>`}</div>
+    ${fm?`<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><div style="flex:1;font-size:12px">🏳️ 不戦敗<br><span class="mut" style="font-size:11px">1試合 ${money(RSV$)}・0-9の負け・報酬なし（残り${fm}試合）</span></div><select id="ffn" style="width:64px">${Array.from({length:cf+1},(_,k)=>`<option value="${k}" ${r&&r.ff===k?'selected':''}>${k}</option>`).join('')}</select><button class="btn ${cf?'g':''}" data-a="rsvff" ${cf||r&&r.ff?'':'disabled'}>${r&&r.ff?'変更':'予約'}</button></div>`:''}
+    ${r&&(r.dh||r.ff)?`<div class="mut" style="font-size:11px;margin-top:4px;color:#a67c00">予約中：${[r.ff?'不戦敗'+r.ff+'試合':'',r.dh?'ダブルヘッダー':''].filter(Boolean).join('＋')}（支払い済み ${money((r.ff||0)*RSV$+(r.dh?RSV$:0))}・取消で返金）</div>`:''}</div>`}
   if(compWaiting()&&S.cum<st[3])h+=`<div class="mut" style="margin-top:6px;color:var(--dg)">試合は消化済み。球団の歩みがあと ${fmt(st[3]-S.cum)} 届けば次へ進みます（それまでは練習試合）</div>`;
   return h+'</div>'}
 
@@ -414,10 +422,16 @@ function daily(){
   // レンタル終了
   const ex=S.roster.filter(p=>p.rent&&p.rent<td&&!p.twinOf);
   ex.forEach(p=>{S.roster=S.roster.filter(q=>q.id!==p.id&&q.id!==p.twin);S.bought=S.bought.filter(x=>x!==p.db);S.log.unshift({d:td,t:'レンタル終了：'+p.name+'が元のチームに戻った'})});
+  // 貸し出し終了
+  Object.entries(S.lend||{}).forEach(([id,e])=>{if(e.end<td){delete S.lend[id];const q=S.roster.find(x=>x.id===id);if(q)S.log.unshift({d:td,t:'🔁 貸し出し終了：'+q.name+'が'+e.team+'から戻ってきた'})}});
+  rqTick(td);
   // 観客
   gateCalc(td);
+  // 予約（不戦敗→今日の試合→ダブルヘッダー2試合目）
+  const RV=runRsv(td);
   // 試合
   tryMatch(td);
+  if(RV&&RV.dh)dhSecond(td);
   S.log=S.log.slice(0,40);
   save();
 }
@@ -430,6 +444,19 @@ function gateCalc(td){
   S.gate={d:td,tier:g[1],cap:g[2],avg,r1,cl,r2,att,full:fans>=g[2]&&att>0,rev,sb,chN,chB,seen:false};
   S.log.unshift({d:td,t:'🏟 観客 '+fmt(att)+'人'+(S.gate.full?'（満員御礼）':'')+'　入場料 '+money(rev)})}
 const RENT_MAX=2,rentN=()=>S.roster.filter(p=>p.rent&&!p.twinOf).length,rentOK=()=>S.lv>=5&&rentN()<=RENT_MAX&&allH()>=9;
+/* ===== 予約：ダブルヘッダー／不戦敗（どちらも翌朝5:30の更新で実行） =====
+   ダブルヘッダー：$500,000。翌朝2試合。間の疲労回復なし、1試合目の先発と投げられなくなった投手は2試合目に出られない
+   不戦敗：1試合$500,000（赤字補填）。リーグ戦のみ、最終戦まで何試合でも。0-9の負け・報酬なし・成績や疲労は動かない */
+const RSV$=500000,rsvNow=()=>S.rsv&&S.rsv.d===bbD()?S.rsv:null;
+const ffMax=()=>{const ci=compOf(S.lv);if(ci<0||COMP[ci].t!=='L')return 0;const m=cmp();return Math.max(0,m.sched.length-m.gi)};
+function runForfeit(td,n){let k=0;for(;k<n;k++){const ci=compOf(S.lv);if(ci<0||COMP[ci].t!=='L'||compWaiting())break;const st=gameRow(),c=curCard();compAfter(false,st);S.lose=(S.lose||0)+1;S.log.unshift({d:td,t:'🏳️ 不戦敗 ● 0-9 '+(c?c.o:st[4])});compTick()}return k}
+function runRsv(td){const r=S.rsv;if(!r||r.d>=td)return null;S.rsv=null;const out={ff:0,dh:null};
+  if(r.ff){out.ff=runForfeit(td,r.ff);const back=(r.ff-out.ff)*RSV$;if(back>0){S.cash+=back;S.log.unshift({d:td,t:'🏳️ 不戦敗 '+(r.ff-out.ff)+'試合分は不要になったため返金 '+money(back)})}}
+  return {...out,dh:!!r.dh}}
+function dhSecond(td){const ok=S.mday===td&&S.last&&!S.last.pr&&S.lv>=5&&compOf(S.lv)>=0&&!compWaiting()&&starters().length>=2&&S.btOff!==td;
+  if(!ok){S.cash+=RSV$;S.log.unshift({d:td,t:'⚾ ダブルヘッダー中止（2試合目が組めず）・返金 '+money(RSV$)});return false}
+  const g1=S.last,gn=S.gno||0;(g1.pl||[]).forEach(x=>{if(x.role==='先発'){const q=S.roster.find(p=>p.id===x.id);if(q)q.rest=gn}});
+  playMatch(td,false);const t1=(g1.win?'○ ':'● ')+g1.a+'-'+g1.b+' '+g1.vs;S.last.cm=(S.last.cm?S.last.cm+'　':'')+'ダブルヘッダー第2試合（第1試合：'+t1+'）';S.log.unshift({d:td,t:'⚾ ダブルヘッダー第2試合'});return true}
 function tryMatch(td){if(S.btOff===td)return false;if(isNight()||S.mday===td||pitchers().length<1)return false;const rent=S.roster.some(p=>p.rent);
   if(rent&&rentOK())playMatch(td,compWaiting());else if(rent&&allH()>=9)playMatch(td,true);else if(!rent&&S.lv>=5&&heads()>=9)playMatch(td,compWaiting());else return false;S.mday=td;return true}
 function advance(){const st=stage();(S.stDone=S.stDone||[]).includes(S.lv)||S.stDone.push(S.lv);{const y=STY[S.lv];if(y&&S.sty&&S.sty.lv===S.lv&&!S.sty.c)stEv('c',y.c,S.lv)}S.lv++;storyTick();S.wins=0;S.lose=0;S.log.unshift({d:S.day,t:'🎉 Lv.'+st[0]+'「'+st[6]+'」達成。次は'+(stage()[4])});toast('Lv.'+S.lv+'へ進出！')}
@@ -924,6 +951,27 @@ function btCheck(prev,td){if(!prev||S.lv<5)return;const b=body(),ms=(b.missions|
   if(S.btN>=5){const c=own.filter(p=>!p.hero).sort((a,c)=>val(c)-val(a)).slice(0,3).map(p=>p.id);if(c.length)S.scd={c,k:Math.floor(Math.random()*SCD.length),d:td};S.btN=0}}
 function scdCard(){const sc=S.scd;if(!sc)return '';const K=SCD[sc.k],C=sc.c.map(id=>S.roster.find(p=>p.id===id)).filter(Boolean);if(!C.length){delete S.scd;return ''}
   return `<div class="card" style="border:2px solid var(--dg);background:#fff3f1"><b style="color:var(--dg)">${K[0]} 不祥事が発覚（部停5回目）</b><div style="margin:4px 0 8px;font-size:13px">「${K[1]}」──球団は1人の退団を決めなければならない。誰を処分しますか？</div>${C.map(p=>`<div class="row" style="margin-bottom:6px"><div class="nm">${esc(p.name)}<small>${p.pos==='B'?'野手':'投手'}　CR ${fmt(val(p))}</small></div><button class="btn" style="border-color:var(--dg);color:var(--dg)" data-a="scdgo" data-i="${p.id}">退団させる</button></div>`).join('')}<div class="mut" style="font-size:11px">退団した選手はスカウト画面の「退団者リスト」から、CRに応じた費用で再獲得できます（育成した能力は残ります）。</div></div>`}
+/* ===== レンタルバック・レンタルの要請／申請 =====
+   レンタルバック：残り日数で按分して返金（今日の試合がまだなら今日も未使用扱い）
+   要請：他球団が自軍の選手（全員が対象）を3日借りたいと申し込む。謝礼＝その選手の今のCR×相場÷5
+   申請：他球団が自分の選手を3日2割引で貸すと申し込む */
+/* 自軍選手の「今の相場」：スカウトの値段と同じ算式（今のCR・球種数で計算、交渉割引なし） */
+const ownPrice=p=>{const tw=S.roster.find(q=>q.twinOf===p.id),am=x=>x&&x.pos==='P'?(ARSM[Math.min(4,ars(x).length)]||1):1,cls=p.cls||'草野球',fr=fairRate(cls);
+  const f=p.pos==='P'?fr*.8*(val(p)+(tw?val(tw):0))*.8*am(p):fr*(val(p)+(tw?val(tw)*am(tw):0))*.8;
+  let b=0;if(p.db!=null&&DATA.db[p.db]){b=basePrice(p.db)*(p.pos==='P'?arsMul(p.db):1)}return Math.max(b,f)};
+const lendFee=p=>Math.max(1000,Math.round(ownPrice(p)/5/1000)*1000);
+const rbDays=p=>{const td=bbD();return Math.max(0,Math.round((Date.parse(p.rent)-Date.parse(td))/864e5)+(S.mday===td?0:1))};
+const rbAmt=p=>{const f=p.rf!=null?p.rf:(p.db!=null?price(p.db)/5:0);return Math.round(f*Math.min(3,rbDays(p))/3)};
+const rqTeam=()=>{const c=STG.filter(x=>Math.abs(x[0]-S.lv)<=4&&x[0]!==S.lv&&x[4]);return c.length?c[Math.floor(Math.random()*c.length)][4]:'近隣の球団'};
+function rqTick(td){if(S.lv<5)return;if(S.rq&&S.rq.d!==td)S.rq=null;if(S.rq||Math.random()>=.2)return;
+  if(Math.random()<.5){const own=S.roster.filter(p=>!p.twinOf&&!p.rent&&!isOut(p));if(!own.length)return;const p=own[Math.floor(Math.random()*own.length)];S.rq={k:'out',d:td,pid:p.id,team:rqTeam(),fee:lendFee(p)}}
+  else{if(rentN()>=RENT_MAX)return;const c=dayList().filter(i=>!S.bought.includes(i));if(!c.length)return;const i=c[Math.floor(Math.random()*c.length)];S.rq={k:'in',d:td,i,team:DATA.db[i][20]||rqTeam(),fee:Math.round(price(i)/5*.8)}}
+  S.log.unshift({d:td,t:'📨 '+S.rq.team+'から'+(S.rq.k==='out'?'レンタルの要請':'レンタルの申請')+'が届いた'})}
+function rqCard(){const q=S.rq;if(!q||q.d!==bbD())return '';
+  if(q.k==='out'){const p=S.roster.find(x=>x.id===q.pid);if(!p||isOut(p)){S.rq=null;return ''}
+    return `<div class="card" style="border-color:#4a8fd0;background:#eef5fc"><b>📨 レンタルの要請（${esc(q.team)}）</b><div class="mut" style="margin:4px 0 8px">「<b>${esc(p.name)}</b>（CR ${fmt(val(p))}）を3日間お借りしたい」<br>謝礼 <b>${money(q.fee)}</b>（こちらが借りるときと同じ相場）。貸している間は試合に出られません。返事は今日中</div><div style="display:flex;gap:6px"><button class="btn g" style="flex:1" data-a="rqok">貸し出す（+${money(q.fee)}）</button><button class="btn s" style="flex:1" data-a="rqno">断る</button></div></div>`}
+  const r=DATA.db[q.i];if(!r||S.bought.includes(q.i)){S.rq=null;return ''}const ok=S.cash>=q.fee&&rentN()<RENT_MAX;
+  return `<div class="card" style="border-color:#e0a800;background:#fff7e0"><b>📨 レンタルの申請（${esc(q.team)}）</b><div class="mut" style="margin:4px 0 8px">「うちの<b>${esc(r[0])}</b>（${r[1]==='B'?'野手':'投手'}・CR ${fmt(dbVal(q.i)+twoV(q.i))}）を3日間お貸しします」<br>通常の2割引 <b>${money(q.fee)}</b>。返事は今日中${rentN()>=RENT_MAX?'（レンタル枠が満杯）':''}</div><div style="display:flex;gap:6px"><button class="btn ${ok?'g':''}" style="flex:1" data-a="rqok" ${ok?'':'disabled'}>借りる（${money(q.fee)}）</button><button class="btn s" style="flex:1" data-a="rqno">断る</button></div></div>`}
 function btCard(){let h=scdCard();if(S.btOff===bbD())h+=`<div class="card" style="text-align:center;background:#fff7e0;border-color:#e0a800">🧹 <b>部停中：今日は奉仕活動</b><br><span class="mut">ミッションの部停が未達だったため、今日の試合はありません（累計${S.btN||0}回・3回でメディア対応、5回で不祥事）</span></div>`;else if(S.btN)h+=`<div class="mut" style="margin:0 2px 8px;font-size:12px">🧹 部停の累計 ${S.btN}回（3回でメディア対応・5回で不祥事）</div>`;return h}
 let RCR=null;const reRatio=c=>{RCR=RCR||{};if(RCR[c])return RCR[c];const a=DATA.db.map((r,i)=>i).filter(i=>DATA.db[i][2]===c).map(i=>price(i)/Math.max(1,dbVal(i))).sort((x,y)=>x-y);return RCR[c]=a[a.length>>1]||100};
 const reCost=e=>Math.round(val(e.p)*reRatio(e.p.cls||'社会人')/1000)*1000;
@@ -931,7 +979,7 @@ function exCard(){const L=S.exiled||[];if(!L.length)return '';return `<div class
 function restCard(){const L=S.roster.filter(p=>!p.twinOf&&isOut(p));if(!L.length)return '';return `<div class="sec">休み<span>${L.length}人</span></div>`+L.map(p=>{const n=suspN(p),ij=injN(p),why=ij?`🩹 故障で離脱 あと${ij}試合`:n?`📺 出場停止 あと${n}試合`:'💤 休養中（自分で休ませた）'+(p.offN>=1?'・'+(p.offN+1)+'日目は大きく回復':'');return `<div class="row" style="opacity:.85"><span class="pill">${p.pos==='B'?'野手':'投手'}</span><div class="nm">${esc(p.name)}<small>${why}${p.pos==='B'&&p.bf?'　疲労'+Math.round(p.bf):''}${p.pos==='P'&&p.fat?'　疲労'+Math.round(p.fat):''}</small></div>${n||ij?'':`<button class="btn s" data-a="rest" data-i="${p.id}">戻す</button>`}</div>`}).join('')}
 function vT(){
   const st=stage(),l=S.last;
-  let h=nightCard()+btCard()+travelBox();
+  let h=nightCard()+rqCard()+btCard()+travelBox();
   if(S.lv<=4){h+=`<div class="card"><b>ストーリー：${esc(st[6])}</b><div class="mut">${esc(st[5])}。スカウトで仲間を集めると次に進みます。練習Ptはこの間も貯まります。</div></div>`}
   else if(heads()<9)h+=`<div class="card"><b>選手が${heads()}人しかいません</b><div class="mut">9人揃うまで試合はできません。スカウトで補充してください。</div></div>`;
   else if(hitters().length<9)h+=`<div class="card mut">野手が${hitters().length}人なので、投手が打席にも立ちます（打撃は弱め）。</div>`;
@@ -980,7 +1028,8 @@ function vF(){
   if(p.spT)h+=`<div style="margin:0 2px 8px;font-weight:800;color:#a67c00">🏵️ Sp称号『${esc(p.spT)}』<span class="mut" style="font-weight:400"> ${p.pos==='B'?'ミート・パワー':'球威・制球'}+3%</span></div>`;
   {const tm=p.db!=null&&!p.hero?teamOf(p.db):null;if(tm)h+=`<div class="mut" style="margin:0 2px 8px">${p.rent?'レンタル元':'旧所属'}：<b>${esc(tm.t)}</b>（${roleL(tm)}）</div>`}
   if(!p.twinOf){const n=suspN(p)||injN(p);h+=injN(p)?`<div class="mut" style="margin:0 2px 8px">🩹 故障で離脱中（あと${injN(p)}試合）</div>`:n?`<div class="mut" style="margin:0 2px 8px">📺 出場停止中（あと${n}試合）</div>`:`<div style="margin:0 2px 8px"><button class="btn s" data-a="rest" data-i="${p.id}">${isOff(p)?'▶ 休みから戻す':'💤 休み枠に入れる（次の試合を休む）'}</button>${p.pos==='B'&&S.lv>=11?` <span class="mut" style="font-size:11px">疲労${Math.round(p.bf||0)}／60超えで不調・90で警告・100超えで故障。休み1日目−30、2日連続で−80</span>`:''}</div>`}
-  if(p.rent){h+=`<div class="empty">レンタル選手は育成できません（${p.rent.slice(5).replace('-','/')}まで在籍）</div>`}
+  {const e=lendTo(p);if(e)h+=`<div class="mut" style="margin:0 2px 8px">🔁 ${esc(e.team)}に貸し出し中（${e.end.slice(5).replace('-','/')}まで）</div>`}
+  if(p.rent){h+=`<div class="empty">レンタル選手は育成できません（${p.rent.slice(5).replace('-','/')}まで在籍）</div>`;if(!p.twinOf){const d=rbDays(p),m=rbAmt(p);h+=`<div style="margin:0 2px 8px"><button class="btn s" data-a="rback" data-i="${p.id}">🔙 レンタルバック（残り${Math.min(3,d)}日分 ${money(m)} 返金）</button></div>`}}
   else{
   if(p.pos==='B'){const cb=costBal(p);h+=`<div class="st2"><div class="hd"><span>弾道</span><b>${p.bal}/4</b></div><div class="tb" style="margin-top:5px"><button class="bl" data-a="bal" data-i="${p.id}" ${p.bal>=4||S.pt<cb?'disabled':''}>${p.bal>=4?'最大':'弾道'+(p.bal+1)+'へ'}<small>${p.bal>=4?'':fmt(cb)+' Pt'}</small></button></div></div>`}
   keys.filter(k=>k!=='b').forEach(k=>{const x=p.st[k],star=(k==='p'&&x>=220)||(k==='v'&&kmh(x)>=150),ns=LVK[k]?[1]:[1,5,10];
@@ -1098,10 +1147,13 @@ function vH(){const it=IT(),td=bbD(),B=S.roster.filter(p=>!p.rent),bats=B.filter
   h+=shopItem('🔭','#e3e0ff','スカウト指名','狙った選手を明日から3日間、スカウト候補に必ず出す',it.nom?null:8000,'data-a="ibuy" data-k="nom"',NC.length&&!it.nom?`<div style="margin-top:4px"><select id="shp_nom" style="max-width:100%">${NC.map(i=>`<option value="${i}" ${String(i)===SHP.nom?'selected':''}>${esc(DATA.db[i][0])}（${DATA.db[i][1]==='B'?'野':'投'}・${esc(DATA.db[i][2])}・CR ${fmt(dbVal(i))}）</option>`).join('')}</select></div>`:'',it.nom?'指名中：'+esc(DATA.db[it.nom.i][0]):'');
   h+=spShop();
   return h}
+/* Sp→練習Pt：15万×チームの平均ランク倍率（G×1〜A/S×4）。チームが強くなるほど増える */
+const teamRKM=()=>{const v=[];S.roster.filter(p=>!p.rent&&!p.twinOf).forEach(p=>{(p.pos==='B'?BAT:['k','s']).forEach(k=>{const x=p.st[k];if(x!=null)v.push(LVK[k]?RKM[LR(lvOf(x))]:RKM[rank(x)])})});return v.length?v.reduce((a,b)=>a+b,0)/v.length:1};
+const spPt=()=>Math.round(150000*teamRKM()/10000)*10000;
 function spItem(ico,name,desc,n,key,extra=''){const ok=n!=null&&spLeft()>=n;return `<div class="shi" style="border-color:#c9a227;border-style:solid;background:linear-gradient(135deg,#fffaf0,#fff4d6)"><div class="sic" style="background:linear-gradient(135deg,#ffe08a,#f5b700)">${ico}</div><div class="nm"><b style="font-size:14px">${name}</b><small>${desc}</small>${extra}</div>${n==null?'':`<button class="btn ${ok?'g':''}" style="flex:none;min-width:78px;${ok?'background:#c9a227;border-color:#c9a227':''}" data-a="spbuy" data-k="${key}" ${ok?'':'disabled'}>🪙 ${n}枚</button>`}</div>`}
 function spShop(){const B=S.roster.filter(p=>!p.rent),sel=B.find(p=>p.id===SHP.pid)||B[0],tw=sel&&S.roster.find(q=>q.twinOf===sel.id),pit=sel&&(sel.pos==='P'?sel:tw&&tw.pos==='P'?tw:null),bat=sel&&sel.pos==='B'?sel:null;
   let h=`<div class="sec" style="color:#a67c00">🪙 Sp交換所<span>Spコイン <b style="color:#a67c00;font-size:15px">${spLeft()}</b>枚</span></div><div class="mut" style="margin:-2px 2px 8px">ミッションの「Sp（鬼難易度）」をクリアするたびに1枚。選手向けの品は、上の「対象の選手」に使います。</div>`;
-  h+=spItem('💰','練習Pt 50,000','練習Ptを50,000獲得',1,'pt');
+  h+=spItem('💰','練習Pt '+fmt(spPt()),'練習Ptを'+fmt(spPt())+'獲得（15万×チームの平均ランク倍率 ×'+teamRKM().toFixed(2)+'。チームが強くなるほど増える）',1,'pt');
   h+=`<div class="mut" style="margin:6px 2px 4px;font-weight:800">野手向け${bat?'（'+esc(bat.name)+'）':'：対象に野手を選んでください'}</div>`;
   h+=spItem('👁️','打撃開眼','全野手のミート +1段階（レンタル除く）',1,'meet');
   h+=spItem('💣','大砲の素質','全野手のパワー +6（Cランクの選手は+3、B以上は+2）',1,'pow');
@@ -1127,7 +1179,7 @@ function awake(p,up){
 const awakeDesc=p=>p.pos==='B'?'ミート・走力・肩力・守備力・捕球 +1段階、パワー +12（C+6・B以上+4）':'球速 +3km/h（145〜+2・150〜+1）、コントロール・スタミナ +10（C以上+6）、一番高い球種 +1Lv';
 function spBuy(k){const B=S.roster.filter(p=>!p.rent),sel=B.find(p=>p.id===SHP.pid)||B[0],tw=sel&&S.roster.find(q=>q.twinOf===sel.id),pit=sel&&(sel.pos==='P'?sel:tw&&tw.pos==='P'?tw:null),bat=sel&&sel.pos==='B'?sel:null;
   const up=(p,kk,n)=>{p.st[kk]=toIdx(kk,Math.min(maxU(kk),unitOf(kk,p.st[kk])+n))};let n=null,nm='',run=null;
-  if(k==='pt'){n=1;nm='練習Pt 50,000';run=()=>{S.pt+=50000}}
+  if(k==='pt'){n=1;const g=spPt();nm='練習Pt '+fmt(g);run=()=>{S.pt+=g}}
   else if(k==='meet'){n=1;nm='打撃開眼（全野手ミート+1）';run=()=>B.filter(p=>p.pos==='B').forEach(p=>up(p,'m',1))}
   else if(k==='pow'){n=1;nm='大砲の素質（全野手パワーアップ）';run=()=>B.filter(p=>p.pos==='B').forEach(p=>{const x=p.st.p;up(p,'p',x>=200?2:x>=160?3:6)})}
   else if(k==='bal'&&bat&&bat.bal<4){n=bat.bal;nm='弾道アップ（'+bat.name+'）';run=()=>{bat.bal++}}
@@ -1254,8 +1306,18 @@ document.addEventListener('click',e=>{
   else if(a==='bxt'){BXT=t.dataset.k}
   else if(a==='tst'){TST=t.dataset.k}
   else if(a==='rule'){const k=t.dataset.k;S[k]=S[k]===false?true:false;PVC=null;save();toast((k==='dh'?'DH':'大谷ルール')+'を'+(S[k]!==false?'あり':'なし')+'にしました')}
+  else if(a==='rsvdh'){const on=e.target.closest('[data-a]').dataset.v==='1',td=bbD();S.rsv=rsvNow()||{d:td,dh:false,ff:0};if(on){if(S.cash<RSV$)return;S.cash-=RSV$;S.rsv.dh=true;toast('⚾ 明朝ダブルヘッダーを予約しました')}else if(S.rsv.dh){S.cash+=RSV$;S.rsv.dh=false;toast('ダブルヘッダーを取り消しました（返金）')}save();render()}
+  else if(a==='rsvff'){const el=document.getElementById('ffn');if(!el)return;const n=+el.value,td=bbD();S.rsv=rsvNow()||{d:td,dh:false,ff:0};const diff=(n-(S.rsv.ff||0))*RSV$;if(diff>S.cash)return;
+    if(n>0&&rankOf(cmp())<=COMP[compOf(S.lv)].cut&&!confirm('不戦敗'+n+'試合で、通過圏から落ちる可能性があります。予約しますか？（'+money(n*RSV$)+'）'))return;
+    S.cash-=diff;S.rsv.ff=n;save();render();toast(n?'🏳️ 明朝 不戦敗'+n+'試合を予約しました':'不戦敗の予約を取り消しました')}
+  else if(a==='rback'){const p=S.roster.find(x=>x.id===i);if(!p||!p.rent)return;const m=rbAmt(p);if(!confirm(p.name+'をレンタルバックしますか？（'+money(m)+' 返金）'))return;S.cash+=m;S.roster=S.roster.filter(q=>q.id!==p.id&&q.id!==p.twin);S.bought=S.bought.filter(x=>x!==p.db);S.log.unshift({d:bbD(),t:'🔙 レンタルバック：'+p.name+'（'+money(m)+' 返金）'});closeSheet();save();toast('返却しました（'+money(m)+' 返金）')}
+  else if(a==='rqno'){if(S.rq)S.log.unshift({d:bbD(),t:'📨 '+S.rq.team+'の'+(S.rq.k==='out'?'要請':'申請')+'を断った'});S.rq=null;save()}
+  else if(a==='rqok'){const q=S.rq;if(!q)return;const td=bbD();
+    if(q.k==='out'){const p=S.roster.find(x=>x.id===q.pid);if(!p)return;S.lend=S.lend||{};S.lend[p.id]={end:addD(2),team:q.team};S.cash+=q.fee;S.log.unshift({d:td,t:'🔁 貸し出し：'+p.name+'を'+q.team+'へ（'+addD(2).slice(5).replace('-','/')+'まで）謝礼 '+money(q.fee)});toast(p.name+'を貸し出しました（+'+money(q.fee)+'）')}
+    else{if(S.cash<q.fee||rentN()>=RENT_MAX)return;const r=DATA.db[q.i];S.cash-=q.fee;S.bought.push(q.i);const ps=mkAll(r,q.i);ps.forEach(x=>{x.rent=addD(2);x.sal=0;x.fund=0});ps[0].rf=q.fee;S.roster.push(...ps);S.log.unshift({d:td,t:'レンタル加入（申請）：'+r[0]+'（'+addD(2).slice(5).replace('-','/')+'まで）'});toast(r[0]+'をレンタル！（3日間）')}
+    S.rq=null;PVC=null;save()}
   else if(a==='sell'){const p=S.roster.find(x=>x.id===i);if(!confirm(p.name+'を'+money(p.fund/2)+'で売却しますか？'))return;S.cash+=p.fund/2;S.roster=S.roster.filter(x=>x.id!==i&&x.id!==p.twin);S.bought=S.bought.filter(x=>x!==p.db);closeSheet();save();toast('売却しました')}
-  else if(a==='rent'){const r=DATA.db[+i],f=price(+i)/5;if(S.cash<f)return;S.cash-=f;S.bought.push(+i);const ps=mkAll(r,+i);ps.forEach(q=>{q.rent=addD(2);q.sal=0;q.fund=0});S.roster.push(...ps);S.log.unshift({d:dk(new Date()),t:'レンタル加入：'+r[0]+'（'+addD(2).slice(5).replace('-','/')+'まで）'});toast(r[0]+'をレンタル！（3日間）');if(tryMatch(bbD())){tab='t';toast('練習試合をしました！')}save()}
+  else if(a==='rent'){const r=DATA.db[+i],f=price(+i)/5;if(S.cash<f)return;S.cash-=f;S.bought.push(+i);const ps=mkAll(r,+i);ps.forEach(q=>{q.rent=addD(2);q.sal=0;q.fund=0});ps[0].rf=f;S.roster.push(...ps);S.log.unshift({d:dk(new Date()),t:'レンタル加入：'+r[0]+'（'+addD(2).slice(5).replace('-','/')+'まで）'});toast(r[0]+'をレンタル！（3日間）');if(tryMatch(bbD())){tab='t';toast('練習試合をしました！')}save()}
   else if(a==='trc'||a==='trp'){const ix=+i,r=DATA.db[ix],e=tradeList().find(x=>x.i===ix);if(!e)return;
     if(a==='trc'){const f=tradeCash(ix);if(S.cash<f||!confirm(r[0]+'（'+e.t+'）を '+money(f)+' で獲得しますか？'))return;S.cash-=f;S.log.unshift({d:bbD(),t:'トレード：'+r[0]+'を'+e.t+'から金銭で獲得'})}
     else{const sel=$('#trs_'+ix),p=sel&&S.roster.find(x=>x.id===sel.value);if(!p||!tradeOK(ix).includes(p)||!confirm(p.name+' ⇄ '+r[0]+'（'+e.t+'）のトレードを成立させますか？'))return;
