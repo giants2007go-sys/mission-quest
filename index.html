@@ -163,6 +163,9 @@ const bal=()=>S.log.reduce((a,l)=>a+l.d,0)+(S.adj||0);
 const cntN=m=>{const k=pk(m.type);return S.log.filter(l=>l.m===m.id&&l.kc===k).length};
 const chkT=m=>m.cnt>1&&!doneE(m)?`<span style="font-size:10px;font-weight:900;color:#c0640a;letter-spacing:-.5px">${cntN(m)}/${m.cnt}</span>`:doneE(m)?'✓':'';
 const cntTag=m=>{if(!(m.cnt>1))return '';const c=cntN(m),w=Math.min(100,c/m.cnt*100);return `<small style="display:block;font-size:11px;color:${c>=m.cnt?'var(--ok,#3a9a5a)':'var(--mut)'};margin-top:2px">🔁 ${m.type==='weekly'?'今週':'今日'} ${c}/${m.cnt}回${c>=m.cnt?' 達成！':'（'+(m.cnt-c)+'回で達成）'} <span style="display:inline-block;width:60px;height:6px;border-radius:3px;background:#e3e8e0;vertical-align:middle;overflow:hidden"><span style="display:block;height:100%;width:${w}%;background:${c>=m.cnt?'#3a9a5a':'#f0a020'}"></span></span>${c?` <button class="ed" style="padding:0 4px;font-size:12px" data-a="undoc" data-i="${m.id}" aria-label="1回取り消す">↶</button>`:''}</small>`};
+/* デイリー・ウィークリーのリピート：1回目でクリア、2回目以降も1回ごとにpt（回数目標ありは目標超え1回ごとに pt÷目標回数） */
+const repN=m=>{const k=pk(m.type);return (S.log.some(l=>l.m===m.id&&l.k===k)?1:0)+S.log.filter(l=>l.m===m.id&&l.kx===k).length};
+const repTag=m=>{if(!m.rep||m.type==='once'||m.cnt>1)return '';const n=repN(m);return `<small style="display:inline-block;font-size:11px;color:#c0640a;font-weight:700;margin-top:2px">🔁 ${m.type==='weekly'?'今週':'今日'} ${n}回${n?'（押すたび＋1）':''}${n?` <button class="ed" style="padding:0 4px;font-size:12px" data-a="undox" data-i="${m.id}" aria-label="1回取り消す">↶</button>`:''}</small>`};
 const doneE=m=>m.rep&&m.type==='once'?null:S.log.find(l=>l.m===m.id&&l.k===pk(m.type));
 let tt;function toast(s){const t=$('#toast');t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1600)}
 
@@ -253,8 +256,9 @@ function chargeFee(){
     if(k<=S.fd)continue;
     const n=stkAt(o);let q=0;const t0=new Date(S.t0||Date.now()),tz=new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()).getTime();
     while(q<400&&!dayClear(o+q)&&new Date(N.getFullYear(),N.getMonth(),N.getDate()-o-q).getTime()>=tz)q++;
-    const f=Math.round(n>0?150*mult(n):150+Math.max(0,q-1));
-    S.log.push({t:d.getTime()+85800000,d:-f,l:'管理費',k:'fee'+k});S.fd=k;ch=true;
+    /* 管理費：稼いだ日は150＋その日の獲得の20%、何もしなかった日は150＋連続サボり日数 */
+    const e=dayEarn(o),f=Math.round(e>0?150+e*.2:150+Math.max(0,q-1));
+    S.log.push({t:d.getTime()+85800000,d:-f,l:'管理費'+(e>0?'（150＋獲得'+e+'の20%）':''),k:'fee'+k});S.fd=k;ch=true;
   }
   return ch;
 }
@@ -705,13 +709,13 @@ function habitStreak(m){const D=doneDays(m),T=new Date();
   return {n:S.log.filter(l=>l.m===m.id&&l.d>0).length,u:'回'}}
 function priCard(){const P=S.missions.filter(m=>m.pri);if(!P.length)return '';
   return `<div class="pri"><div class="prh">⭐ 習慣化ミッション<span>${P.filter(doneE).length}/${P.length}</span></div>`+P.map(m=>{const k=habitStreak(m),D=doneDays(m),T=new Date(),wk=[6,5,4,3,2,1,0].map(j=>{const d=new Date(T.getFullYear(),T.getMonth(),T.getDate()-j);return `<i class="${D.has(dk(d))?'on':''}" title="${d.getMonth()+1}/${d.getDate()}"></i>`}).join('');
-    return `<div class="row prr ${doneE(m)?'done':expired(m)?'exp':''}"><button class="chk" data-a="done" data-i="${m.id}">${chkT(m)}</button>${icon(m)}<div class="nm"><b>${esc(m.title)}</b>${cntTag(m)}<small class="prs">${k.n?`🔥 連続${k.n}${k.u}`:'今日から始めよう'}　<span class="pw">${m.type==='daily'?wk:''}</span></small></div><div class="pt">+${m.pts}</div><button class="ed" data-a="edit" data-k="m" data-i="${m.id}">✎</button></div>`}).join('')+'</div>'}
+    return `<div class="row prr ${doneE(m)?'done':expired(m)?'exp':''}"><button class="chk" data-a="done" data-i="${m.id}">${chkT(m)}</button>${icon(m)}<div class="nm"><b>${esc(m.title)}</b>${cntTag(m)}${repTag(m)}<small class="prs">${k.n?`🔥 連続${k.n}${k.u}`:'今日から始めよう'}　<span class="pw">${m.type==='daily'?wk:''}</span></small></div><div class="pt">+${m.pts}</div><button class="ed" data-a="edit" data-k="m" data-i="${m.id}">✎</button></div>`}).join('')+'</div>'}
 function vM(){
   let h=priCard()+studyCard()+sortBar('m');
   for(const ty of Object.keys(TY)){
     const ms=srt(S.missions.filter(m=>m.type===ty&&!m.pri),'m','pts'),n=ms.filter(doneE).length;
     h+=`<div class="sec rb"><span class="rib" style="--c:${TCOL[ty][0]};--tc:${TCOL[ty][1]}">${TICO[ty]}${TY[ty]}</span><span class="dl" style="--c:${TCOL[ty][0]}"></span><span>${n}/${ms.length}</span></div>`;
-    h+=ms.map(m=>`<div class="row ${doneE(m)?'done':expired(m)?'exp':''}"><button class="chk" data-a="done" data-i="${m.id}">${chkT(m)}</button>${icon(m)}<div class="nm">${m.sp?'<span class="spb">Sp</span> ':''}${m.bt?'<span class="btb">部停</span> ':''}${esc(m.title)}${dlTag(m)?'<br>'+dlTag(m):''}${recTag(m)}${cntTag(m)}${m.note?`<small style="display:block;color:var(--mut);font-size:11px">${esc(m.note)}</small>`:''}</div><div class="pt">+${m.pts}${ep(m)&&m.type!=='once'?`<small style="color:var(--dg);display:block;font-size:10px;text-align:right">未達−${ep(m)}</small>`:''}</div>${m.rep&&m.type==='once'?`<select class="rq" id="rq-${m.id}" aria-label="まとめて記録する回数">${[1,2,3,4,5,6,7,8,9,10].map(k=>`<option value="${k}">×${k}</option>`).join('')}</select>${todayRec(m).n?`<button class="ed" data-a="undo1" data-i="${m.id}" aria-label="今日の最後の記録を取り消す">↶</button>`:''}`:''}<button class="ed" data-a="edit" data-k="m" data-i="${m.id}">✎</button></div>`).join('');
+    h+=ms.map(m=>`<div class="row ${doneE(m)?'done':expired(m)?'exp':''}"><button class="chk" data-a="done" data-i="${m.id}">${chkT(m)}</button>${icon(m)}<div class="nm">${m.sp?'<span class="spb">Sp</span> ':''}${m.bt?'<span class="btb">部停</span> ':''}${esc(m.title)}${dlTag(m)?'<br>'+dlTag(m):''}${recTag(m)}${cntTag(m)}${repTag(m)}${m.note?`<small style="display:block;color:var(--mut);font-size:11px">${esc(m.note)}</small>`:''}</div><div class="pt">+${m.pts}${ep(m)&&m.type!=='once'?`<small style="color:var(--dg);display:block;font-size:10px;text-align:right">未達−${ep(m)}</small>`:''}</div>${m.rep&&m.type==='once'?`<select class="rq" id="rq-${m.id}" aria-label="まとめて記録する回数">${[1,2,3,4,5,6,7,8,9,10].map(k=>`<option value="${k}">×${k}</option>`).join('')}</select>${todayRec(m).n?`<button class="ed" data-a="undo1" data-i="${m.id}" aria-label="今日の最後の記録を取り消す">↶</button>`:''}`:''}<button class="ed" data-a="edit" data-k="m" data-i="${m.id}">✎</button></div>`).join('');
     if(!ms.length)h+=`<div class="empty" style="padding:8px">まだありません</div>`;
   }
   return h+`<button class="add" data-a="add" data-k="m">＋ ミッションを追加</button>`+ngCard();
@@ -722,29 +726,40 @@ function ngCard(){const N=S.ng||[];let h=`<div class="sec">🚫 NGワード<span
   h+=N.length?N.map(w=>{const I=ngInfo(w);return `<div class="row ngr"><div class="nm"><b>${esc(w.w)}</b><small>${I.td?`<span style="color:var(--dg);font-weight:700">今日 ${I.td}回</span>`:'今日 0回'}　${I.days>=1&&I.td===0?`🛡 ${I.days}日がまん中`:I.total?'':'🛡 記録なし'}　累計${I.total}回</small></div><button class="ngx" data-a="ngdo" data-i="${w.id}">やっちゃった<small>−${w.pen}pt</small></button>${I.td?`<button class="ed" data-a="ngun" data-i="${w.id}" aria-label="今日の最後を取り消す">↶</button>`:''}<button class="ed" data-a="ngdel" data-i="${w.id}" aria-label="削除">✕</button></div>`}).join(''):'<div class="empty" style="padding:6px">まだありません。つい検索してしまう言葉を登録しよう</div>';
   return h+`<div style="display:grid;grid-template-columns:1fr 64px 64px;gap:6px;margin-top:6px;align-items:center"><input id="ngw" placeholder="NGワード（例：芸能ニュース）" style="width:100%;min-width:0"><input id="ngp" type="number" inputmode="numeric" placeholder="pt" value="100" style="width:100%;min-width:0" aria-label="1回のペナルティ"><button class="ngx" style="padding:8px 4px" data-a="ngadd">追加</button></div><div class="mut" style="font-size:11px;margin-top:4px">左：NGワード　中：1回あたりのペナルティpt</div></div>`}
 
+/* ミッション側のSpコイン：鬼難易度クリア1回につき1枚（野球部とは別の財布）。Sp付きご褒美の交換で使う */
+const spBal=()=>S.log.reduce((a,l)=>a+(l.sp?1:0)-(l.spc||0),0);
 function vR(){
-  const b=bal();
-  let h=sortBar('r')+`<div class="sec">ご褒美リスト<span>ポイントで交換</span></div>`;
-  h+=srt(S.rewards,'r','cost').map(r=>`<div class="row">${icon(r)}<div class="nm">${esc(r.name)}</div><div class="pt">${r.cost}pt</div><button class="buy" data-a="buy" data-i="${r.id}" ${b<r.cost?'disabled':''}>交換</button><button class="ed" data-a="edit" data-k="r" data-i="${r.id}">✎</button></div>`).join('');
+  const b=bal(),sb=spBal();
+  let h=sortBar('r')+`<div class="card" style="display:flex;align-items:center;gap:8px;padding:10px 12px"><span class="spb">Sp</span><b>Spコイン ${sb}枚</b><span class="mut" style="font-size:11px;margin-left:auto">鬼難易度のクリアで1枚（野球部とは別）</span></div><div class="sec">ご褒美リスト<span>ポイントで交換</span></div>`;
+  h+=srt(S.rewards,'r','cost').map(r=>`<div class="row">${icon(r)}<div class="nm">${esc(r.name)}</div><div class="pt">${r.cost}pt${r.spc?`<br><span class="spb" style="font-size:10px">Sp×${r.spc}</span>`:''}</div><button class="buy" data-a="buy" data-i="${r.id}" ${b<r.cost||sb<(r.spc||0)?'disabled':''}>交換</button><button class="ed" data-a="edit" data-k="r" data-i="${r.id}">✎</button></div>`).join('');
   if(!S.rewards.length)h+=`<div class="empty">ご褒美を登録しよう（例：好きなスイーツ 50pt）</div>`;
   const hs2=S.log.filter(l=>l.d<0&&l.l.startsWith('交換')).sort((a,b)=>b.t-a.t).slice(0,20);
   return h+`<button class="add" data-a="add" data-k="r">＋ ご褒美を追加</button><div class="sec">獲得履歴</div><div class="card" style="padding:4px 12px">${hs2.length?hs2.map(l=>{const d=new Date(l.t);return `<div class="lg"><div>${esc(l.l.replace('交換：',''))}<i>${d.getMonth()+1}/${d.getDate()}</i></div><div class="pt" style="color:var(--dg)">−${-l.d}</div></div>`}).join(''):'<div class="empty">まだ交換していません</div>'}</div>`;
 }
+let GD=null;
+function gSel(i){const g=document.getElementById('gsel'),inf=document.getElementById('ginfo');if(!GD||!g||!inf)return;i=Math.max(0,Math.min(GD.n-1,i));const x=GD.X[i].toFixed(1),today=i===GD.n-1;
+  g.innerHTML=`<line x1="${x}" x2="${x}" y1="${GD.pt-6}" y2="${GD.H-GD.pb}" stroke="var(--tx)" stroke-width="1" stroke-dasharray="2 2" opacity=".55"/><circle cx="${x}" cy="${GD.ys[i].toFixed(1)}" r="4" fill="var(--dg)" stroke="#fff" stroke-width="1.5"/><circle cx="${x}" cy="${GD.ye[i].toFixed(1)}" r="4.5" fill="var(--ac)" stroke="#fff" stroke-width="1.5"/>`;
+  inf.innerHTML=`<b>${GD.lab[i]}${today?'（今日）':''}</b>　<span style="color:var(--ac);font-weight:800">獲得 +${GD.ev[i].toLocaleString()}</span>　<span style="color:var(--dg)">使用 −${GD.sp[i].toLocaleString()}</span>　<span class="mut">減点 −${GD.pv[i].toLocaleString()}</span>`}
+const gPick=e=>{const r=document.getElementById('ghit');if(!r||!GD)return;const sv=r.ownerSVGElement,b=sv.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*GD.W;let bi=0,bd=1e9;GD.X.forEach((v,i)=>{const d=Math.abs(v-x);if(d<bd){bd=d;bi=i}});gSel(bi)};
+document.addEventListener('pointerdown',e=>{if(e.target&&e.target.id==='ghit'){gPick(e);GD.drag=true}});
+document.addEventListener('pointermove',e=>{if(GD&&GD.drag)gPick(e)});
+document.addEventListener('pointerup',()=>{if(GD)GD.drag=false});
 function vG(){
   const T=new Date(),t0=new Date(T.getFullYear(),T.getMonth(),T.getDate());
   let f=t0;if(S.log.length){const m=new Date(Math.min(...S.log.map(l=>l.t)));f=new Date(m.getFullYear(),m.getMonth(),m.getDate())}
   const st=range?new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()-range+1):f;
   const n=Math.max(1,Math.round((t0-st)/864e5)+1);
   const at=i=>new Date(st.getFullYear(),st.getMonth(),st.getDate()+i).getTime();
-  const ev=[],sp=[];let earn=0,spend=0,pen=0;
-  for(let i=0;i<n;i++){let e1=0,s1=0;
-    for(const l of S.log)if(l.t>=at(i)&&l.t<at(i+1)){if(l.d>0)e1+=l.d;else if(l.l.startsWith('交換'))s1-=l.d;else pen-=l.d}
-    ev.push(e1);sp.push(s1);earn+=e1;spend+=s1}
+  const ev=[],sp=[],pv=[];let earn=0,spend=0,pen=0;
+  for(let i=0;i<n;i++){let e1=0,s1=0,p1=0;
+    for(const l of S.log)if(l.t>=at(i)&&l.t<at(i+1)){if(l.d>0)e1+=l.d;else if(l.l.startsWith('交換'))s1-=l.d;else p1-=l.d}
+    ev.push(e1);sp.push(s1);pv.push(p1);earn+=e1;spend+=s1;pen+=p1}
   const W=340,H=176,pl=40,pr=8,pt=20,pb=22,raw=Math.max(1,...ev,...sp),stp=(()=>{const r=raw/4,e=Math.pow(10,Math.floor(Math.log10(r))),q=r/e;return (q<=1?1:q<=2?2:q<=2.5?2.5:q<=5?5:10)*e})(),mx=Math.ceil(raw/stp)*stp,X=i=>pl+(n>1?i/(n-1):.5)*(W-pl-pr),Y=y=>pt+(1-y/mx)*(H-pt-pb);
   const ln=a=>a.map((y,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(y).toFixed(1)).join('');
   const ds=i=>{const d=new Date(at(i));return (d.getMonth()+1)+'/'+d.getDate()};
   const dots=(a,c)=>n<=40?a.map((y,i)=>`<circle cx="${X(i).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="2.3" fill="${c}"/>`).join(''):'';
-  const svg=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block"><g fill="var(--mut)" font-size="10">${[...Array(Math.round(mx/stp)+1).keys()].map(k=>{const v=k*stp,y=Y(v).toFixed(1);return `<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="var(--bd)" stroke-width="${k?.6:1}" ${k?'stroke-dasharray="3 3"':''}/><text x="${pl-4}" y="${(+y+3).toFixed(1)}" text-anchor="end">${v>=10000?(v/1000)+'k':v.toLocaleString()}</text>`}).join('')}<text x="${pl-4}" y="9" font-size="9" text-anchor="end">(pt)</text><text x="${pl}" y="${H-6}">${ds(0)}</text><text x="${W-pr}" y="${H-6}" text-anchor="end">${ds(n-1)}</text></g><path d="${ln(sp)}" fill="none" stroke="var(--dg)" stroke-width="2.2" stroke-linejoin="round"/><path d="${ln(ev)}" fill="none" stroke="var(--ac)" stroke-width="2.5" stroke-linejoin="round"/>${dots(sp,'var(--dg)')}${dots(ev,'var(--ac)')}</svg><div style="font-size:11px;color:var(--mut)"><span style="color:var(--ac)">━</span> 1日の獲得　<span style="color:var(--dg)">━</span> 1日の使用（交換）</div>`;
+  const svg=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block"><g fill="var(--mut)" font-size="10">${[...Array(Math.round(mx/stp)+1).keys()].map(k=>{const v=k*stp,y=Y(v).toFixed(1);return `<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="var(--bd)" stroke-width="${k?.6:1}" ${k?'stroke-dasharray="3 3"':''}/><text x="${pl-4}" y="${(+y+3).toFixed(1)}" text-anchor="end">${v>=10000?(v/1000)+'k':v.toLocaleString()}</text>`}).join('')}<text x="${pl-4}" y="9" font-size="9" text-anchor="end">(pt)</text><text x="${pl}" y="${H-6}">${ds(0)}</text><text x="${W-pr}" y="${H-6}" text-anchor="end">${ds(n-1)}</text></g><path d="${ln(sp)}" fill="none" stroke="var(--dg)" stroke-width="2.2" stroke-linejoin="round"/><path d="${ln(ev)}" fill="none" stroke="var(--ac)" stroke-width="2.5" stroke-linejoin="round"/>${dots(sp,'var(--dg)')}${dots(ev,'var(--ac)')}<g id="gsel"></g><rect id="ghit" x="${pl-6}" y="0" width="${W-pl-pr+12}" height="${H-pb+4}" fill="transparent" style="touch-action:pan-y;cursor:crosshair"/></svg><div id="ginfo" style="font-size:13px;margin:4px 0 2px;min-height:18px"></div><div style="font-size:11px;color:var(--mut)"><span style="color:var(--ac)">━</span> 1日の獲得　<span style="color:var(--dg)">━</span> 1日の使用（交換）</div>`;
+  GD={n,W,H,pt,pb,X:[...Array(n).keys()].map(X),ye:ev.map(Y),ys:sp.map(Y),ev,sp,pv,lab:[...Array(n).keys()].map(ds)};setTimeout(()=>gSel(n-1),0);
   const rb=(r,l)=>`<button data-a="range" data-i="${r}" class="${range===r?'on':''}">${l}</button>`;
   const recent=S.log.map((l,i)=>[l,i]).sort((a,b)=>b[0].t-a[0].t).slice(0,12);
   return `${essayBox()}${illBox()}<div class="rng">${rb(7,'7日')}${rb(30,'30日')}${rb(90,'90日')}${rb(0,'全期間')}</div>
@@ -759,8 +774,8 @@ function vF(){
   return `<div class="fm"><h3>${m?'ミッション':'ご褒美'}を${it?'編集':'追加'}</h3>
   <label>${m?'ミッション名':'ご褒美の名前'}</label><input id="f1" value="${form.n!=null?esc(form.n):it?esc(m?it.title:it.name):''}" maxlength="60">
   ${m?`<label>種類</label><select id="f2">${Object.keys(TY).map(k=>`<option value="${k}" ${it&&it.type===k?'selected':''}>${TY[k]}</option>`).join('')}</select>`:''}
-  <label>${m?'もらえるポイント':'必要ポイント'}</label><input id="f3" type="number" inputmode="numeric" min="1" value="${form.c!=null?form.c:it?(m?it.pts:it.cost):''}">
-  ${m?`<label style="display:flex;align-items:center;gap:8px"><input id="f9" type="checkbox" style="width:auto" ${it&&it.rep?'checked':''}> 単発をリピート（何度でも記録できる）</label><label>回数の目標（デイリー・ウィークリー：2以上で「○回以上でクリア」に）</label><input id="fcnt" type="number" inputmode="numeric" min="1" max="50" placeholder="例：3（空欄なら1回でクリア）" value="${it&&it.cnt>1?it.cnt:''}"><label>締め切り時刻（デイリーのみ・任意）</label><input id="f7" type="time" value="${it&&it.dl?it.dl:''}"><label>ひと言コメント（任意）</label><input id="f6" value="${it?esc(it.note||''):''}" maxlength="40"><label style="display:flex;align-items:center;gap:6px;font-weight:400;color:var(--tx);font-size:14px"><input id="fpri" type="checkbox" style="width:auto" ${it&&it.pri?'checked':''}> ⭐ 優先表示（習慣化したいもの：一番上に大きく出して連続記録を表示）</label><label>徳政令の審議</label><select id="f8"><option value="">対象外</option><option value="n" ${it&&it.tk==='n'?'selected':''}>対象（マイナス中に3回で審議枠）</option><option value="s" ${it&&it.tk==='s'?'selected':''}>特別（ウィークリーのみ・1回で審議枠）</option></select><label style="display:flex;align-items:center;gap:6px;font-weight:400"><input id="fsp" type="checkbox" style="width:auto" ${it&&it.sp?'checked':''}> <span class="spb">Sp</span> 鬼難易度（クリアで野球部にSpコイン1枚）</label><label style="display:flex;align-items:center;gap:6px;font-weight:400"><input id="fbt" type="checkbox" style="width:auto" ${it&&it.bt?'checked':''}> <span class="btb">部停</span> 未達の翌日は野球部が奉仕活動で試合なし（デイリー向け）</label><label>やらなかった時のペナルティ</label><select id="f5"><option value="d">共通設定に従う（${set().pen}pt）</option><option value="n" ${it&&it.noPen?'selected':''}>ペナルティなし</option></select><label>個別のポイント（空欄なら共通設定）</label><input id="f4" type="number" inputmode="numeric" min="0" value="${it&&it.pen>0?it.pen:''}">`:''}${vIc()}<div class="fb"><button data-a="cancel">キャンセル</button>${it?`<button class="d" data-a="del">${arm?'もう一度で削除':'削除'}</button>`:''}<button class="p" data-a="save">保存</button></div></div>`;
+  <label>${m?'もらえるポイント':'必要ポイント'}</label><input id="f3" type="number" inputmode="numeric" min="1" value="${form.c!=null?form.c:it?(m?it.pts:it.cost):''}">${m?'':`<label><span class="spb">Sp</span> 必要なSpコイン（空欄なら不要）</label><input id="fspc" type="number" inputmode="numeric" min="0" max="99" placeholder="例：1" value="${it&&it.spc?it.spc:''}">`}
+  ${m?`<label style="display:flex;align-items:center;gap:8px"><input id="f9" type="checkbox" style="width:auto" ${it&&it.rep?'checked':''}> リピート（何度でも記録できる：単発・デイリー・ウィークリー。回数目標ありなら目標超えの1回ごとに pt÷目標回数）</label><label>回数の目標（デイリー・ウィークリー：2以上で「○回以上でクリア」に）</label><input id="fcnt" type="number" inputmode="numeric" min="1" max="50" placeholder="例：3（空欄なら1回でクリア）" value="${it&&it.cnt>1?it.cnt:''}"><label>締め切り時刻（デイリーのみ・任意）</label><input id="f7" type="time" value="${it&&it.dl?it.dl:''}"><label>ひと言コメント（任意）</label><input id="f6" value="${it?esc(it.note||''):''}" maxlength="40"><label style="display:flex;align-items:center;gap:6px;font-weight:400;color:var(--tx);font-size:14px"><input id="fpri" type="checkbox" style="width:auto" ${it&&it.pri?'checked':''}> ⭐ 優先表示（習慣化したいもの：一番上に大きく出して連続記録を表示）</label><label>徳政令の審議</label><select id="f8"><option value="">対象外</option><option value="n" ${it&&it.tk==='n'?'selected':''}>対象（マイナス中に3回で審議枠）</option><option value="s" ${it&&it.tk==='s'?'selected':''}>特別（ウィークリーのみ・1回で審議枠）</option></select><label style="display:flex;align-items:center;gap:6px;font-weight:400"><input id="fsp" type="checkbox" style="width:auto" ${it&&it.sp?'checked':''}> <span class="spb">Sp</span> 鬼難易度（クリアで野球部にSpコイン1枚）</label><label style="display:flex;align-items:center;gap:6px;font-weight:400"><input id="fbt" type="checkbox" style="width:auto" ${it&&it.bt?'checked':''}> <span class="btb">部停</span> 未達の翌日は野球部が奉仕活動で試合なし（デイリー向け）</label><label>やらなかった時のペナルティ</label><select id="f5"><option value="d">共通設定に従う（${set().pen}pt）</option><option value="n" ${it&&it.noPen?'selected':''}>ペナルティなし</option></select><label>個別のポイント（空欄なら共通設定）</label><input id="f4" type="number" inputmode="numeric" min="0" value="${it&&it.pen>0?it.pen:''}">`:''}${vIc()}<div class="fb"><button data-a="cancel">キャンセル</button>${it?`<button class="d" data-a="del">${arm?'もう一度で削除':'削除'}</button>`:''}<button class="p" data-a="save">保存</button></div></div>`;
 }
 function render(){
   tkCheck();
@@ -787,10 +802,11 @@ document.addEventListener('click',e=>{
       S.log.push({t:Date.now(),d:g,l:m.title+(q>1?' ×'+q:''),m:m.id,k:'r'+Date.now(),n:q,...(m.sp?{sp:1}:{})});let tm='';if(neg)for(let z=0;z<Math.min(q,3);z++)tm=tkCount(m)||tm;
       if(fst&&n>=3)bigPop(n,g,mu);else toast('クリア！ +'+g+'pt'+(q>1?'（×'+q+'）':'')+(red?'（反動×0.7）':'')+tm+(m.sp?'　🪙 Spコイン+1':''));save();render();return}
     if(m.cnt>1&&m.type!=='once'){const key=pk(m.type),c=cntN(m)+1;if(!e2&&expired(m)){toast('時間切れです（'+m.dl+'まで）');return}
-      S.log.push({t:Date.now(),d:0,l:m.title+'（'+c+'/'+m.cnt+'）',m:m.id,k:'c'+Date.now(),kc:key});
+      const xg=m.rep&&e2?Math.max(1,Math.round(m.pts/m.cnt*mult()*(tkRed()?.7:1))):0;S.log.push({t:Date.now(),d:xg,l:m.title+'（'+c+'/'+m.cnt+'）',m:m.id,k:'c'+Date.now(),kc:key});
       if(c>=m.cnt&&!e2){const fst=!dayClear(0),mu=mult(),red=tkRed(),g=Math.round(m.pts*mu*(red?.7:1)),n=stk()+1,neg=bal()<0;S.log.push({t:Date.now(),d:g,l:m.title+'（'+m.cnt+'回達成）',m:m.id,k:key,...(m.sp?{sp:1}:{})});const tm=(neg?tkCount(m):'')+(m.sp?'　🪙 Spコイン+1':'');if(fst&&n>=3)bigPop(n,g,mu);else toast(m.cnt+'回達成！ +'+g+'pt'+(mu>1?`（連続×${mu.toFixed(4)}）`:'')+(red?'（反動×0.7）':'')+tm)}
-      else toast(c<m.cnt?m.title+' '+c+'/'+m.cnt+'回（あと'+(m.cnt-c)+'回）':m.title+' '+c+'回目（達成済み）');
+      else toast(c<m.cnt?m.title+' '+c+'/'+m.cnt+'回（あと'+(m.cnt-c)+'回）':m.title+' '+c+'回目'+(xg?' +'+xg+'pt':'（達成済み）'));
       save();render();return}
+    if(m.rep&&e2){const key=pk(m.type),mu=mult(),red=tkRed(),g=Math.round(m.pts*mu*(red?.7:1)),c=repN(m)+1;S.log.push({t:Date.now(),d:g,l:m.title+'（'+c+'回目）',m:m.id,k:'x'+Date.now(),kx:key});toast(c+'回目！ +'+g+'pt'+(red?'（反動×0.7）':''));save();render();return}
     if(!e2&&expired(m)){toast('時間切れです（'+m.dl+'まで）');return}
     if(e2){S.log.splice(S.log.indexOf(e2),1);toast('取り消しました')}
     else{const fst=!dayClear(0),mu=mult(),red=tkRed(),g=Math.round(m.pts*mu*(red?.7:1)),n=stk()+1,neg=bal()<0;S.log.push({t:Date.now(),d:g,l:m.title,m:m.id,k:pk(m.type),...(m.sp?{sp:1}:{})});const tm=(neg?tkCount(m):'')+(m.sp?'　🪙 Spコイン+1':'');if(fst&&n>=3)bigPop(n,g,mu);else toast('クリア！ +'+g+'pt'+(mu>1?`（連続×${mu.toFixed(4)}）`:'')+(red?'（反動×0.7）':'')+tm)}
@@ -816,6 +832,7 @@ document.addEventListener('click',e=>{
     if(first){const g=sPts(s.cfg.ptV);S.log.push({t:Date.now(),d:g,l:'📝 週の振り返り',m:'wk',k:'wkrev'+form.wk});toast('振り返り完了！ +'+g+'pt')}else toast('保存しました');form=null;save()}
   else if(a==='sdo'){const [wk,d]=k.split('|'),s=sty(),x=((s.w[wk]||{}).days||{})[d]?.find(q=>q.id===i);if(!x)return;const j=S.log.findIndex(l=>l.k==='wk'+i);
     if(j>=0){S.log.splice(j,1);toast('取り消しました')}else{const g=sPts(x.kind==='rev'?s.cfg.ptR:s.cfg.ptI);S.log.push({t:Date.now(),d:g,l:'📘 '+x.l,m:'wk',k:'wk'+i});toast((x.kind==='rev'?'復習クリア！ +':'クリア！ +')+g+'pt')}save()}
+  else if(a==='undox'){const m=S.missions.find(x=>x.id===i);if(!m)return;const key=pk(m.type);let k=-1;S.log.forEach((l,j)=>{if(l.m===i&&l.kx===key)k=j});if(k<0){const e=doneE(m);if(e)k=S.log.indexOf(e)}if(k>=0){S.log.splice(k,1);save();toast('1回取り消しました（'+repN(m)+'回）')}}
   else if(a==='undoc'){const m=S.missions.find(x=>x.id===i);if(!m)return;const key=pk(m.type);let k=-1;S.log.forEach((l,j)=>{if(l.m===i&&l.kc===key)k=j});if(k>=0){S.log.splice(k,1);if(cntN(m)<m.cnt){const e=doneE(m);if(e)S.log.splice(S.log.indexOf(e),1)}save();toast('1回取り消しました（'+cntN(m)+'/'+m.cnt+'）')}}
   else if(a==='ngadd'){const w=($('#ngw').value||'').trim(),pp=Math.max(1,parseInt($('#ngp').value,10)||100);if(!w){toast('NGワードを入力してください');return}S.ng=S.ng||[];S.ng.push({id:uid(),w,pen:pp,at:Date.now()});save();toast('🚫「'+w+'」をNGワードに登録')}
   else if(a==='ngdo'){const w=(S.ng||[]).find(x=>x.id===i);if(!w)return;S.log.push({t:Date.now(),d:-w.pen,l:'🚫 NG：'+w.w,m:'ng:'+w.id,k:'ng'+Date.now()});save();toast('🚫「'+w.w+'」−'+w.pen+'pt　正直でえらい。次はがまん！')}
@@ -825,7 +842,8 @@ document.addEventListener('click',e=>{
   else if(a==='buy'){
     const r=S.rewards.find(x=>x.id===i);
     if(bal()<r.cost){toast('ポイントが足りません')}
-    else{S.log.push({t:Date.now(),d:-r.cost,l:'交換：'+r.name});toast(r.name+' をゲット！');save()}
+    else if(spBal()<(r.spc||0)){toast('Spコインが足りません（あと'+((r.spc||0)-spBal())+'枚）')}
+    else{S.log.push({t:Date.now(),d:-r.cost,l:'交換：'+r.name,...(r.spc?{spc:r.spc}:{})});toast(r.name+' をゲット！'+(r.spc?'（Sp×'+r.spc+'）':''));save()}
   }
   else if(a==='exp'){const j=bkJSON();$('#bk').value=j;try{navigator.clipboard.writeText(j).then(()=>toast('コピーしました'),()=>toast('枠内の文字をコピーしてね'))}catch(x){toast('枠内の文字をコピーしてね')}return}
   else if(a==='imp'){try{const o=JSON.parse($('#bk').value);if(!Array.isArray(o.missions)||!Array.isArray(o.rewards)||!Array.isArray(o.log))throw 0;const bb=o._bb;delete o._bb;if(bb){try{localStorage.setItem('bb',JSON.stringify(bb))}catch(e){}}S=o;save();toast(bb?'野球部ごと読み込みました':'読み込みました')}catch(x){toast('読み込めませんでした');return}}
@@ -857,7 +875,7 @@ document.addEventListener('click',e=>{
     const m=form.k==='m',key=m?'missions':'rewards';
     let it=form.id?S[key].find(x=>x.id===form.id):null;
     if(!it){it={id:uid()};S[key].push(it)}
-    if(m){it.title=name;it.type=$('#f2').value;it.pts=p;it.px=form.px||null;it.img=form.img||null;it.pen=Math.max(0,parseInt($('#f4').value,10)||0);it.noPen=$('#f5').value==='n';it.note=$('#f6').value.trim();it.dl=it.type==='daily'?($('#f7').value||''):'';it.rep=it.type==='once'&&$('#f9').checked;it.cnt=it.type==='once'?0:Math.min(50,Math.max(0,parseInt(($('#fcnt')||{}).value,10)||0));if(it.cnt<2)it.cnt=0;{const v=$('#f8').value;it.tk=v==='s'&&it.type!=='weekly'?'n':v}it.sp=!!($('#fsp')&&$('#fsp').checked);it.bt=!!($('#fbt')&&$('#fbt').checked);it.pri=!!($('#fpri')&&$('#fpri').checked);if(!it.at)it.at=Date.now()}else{it.name=name;it.cost=p;it.px=form.px||null;it.img=form.img||null}
+    if(m){it.title=name;it.type=$('#f2').value;it.pts=p;it.px=form.px||null;it.img=form.img||null;it.pen=Math.max(0,parseInt($('#f4').value,10)||0);it.noPen=$('#f5').value==='n';it.note=$('#f6').value.trim();it.dl=it.type==='daily'?($('#f7').value||''):'';it.rep=$('#f9').checked;it.cnt=it.type==='once'?0:Math.min(50,Math.max(0,parseInt(($('#fcnt')||{}).value,10)||0));if(it.cnt<2)it.cnt=0;{const v=$('#f8').value;it.tk=v==='s'&&it.type!=='weekly'?'n':v}it.sp=!!($('#fsp')&&$('#fsp').checked);it.bt=!!($('#fbt')&&$('#fbt').checked);it.pri=!!($('#fpri')&&$('#fpri').checked);if(!it.at)it.at=Date.now()}else{it.name=name;it.cost=p;it.px=form.px||null;it.img=form.img||null;it.spc=Math.max(0,parseInt(($('#fspc')||{}).value,10)||0)}
     form=null;save();
   }
   render();

@@ -274,7 +274,8 @@ const stad=()=>STAD[S.stad];
 function fatigueMul(p){return 1-Math.min(100,p.fat||0)/100*0.3}
 function pitcherDayVal(p){const q={...p,st:{...p.st,v:Math.round(p.st.v*fatigueMul(p)),k:Math.round(p.st.k*fatigueMul(p))}};return val(q)}
 function starters(){return pitchers().filter(p=>p.role==='SP')}
-function relievers(){return pitchers().filter(p=>p.role!=='SP'&&!p.mop&&!p.bh)}
+function relievers(){return pitchers().filter(p=>p.role!=='SP'&&!p.mop&&!p.bh&&!p.wl)}
+function winLongs(){return pitchers().filter(p=>p.role!=='SP'&&p.wl&&!p.mop&&!p.bh)}
 function behinds(){return pitchers().filter(p=>p.role!=='SP'&&p.bh&&!p.mop)}
 function mopUps(){return pitchers().filter(p=>p.role!=='SP'&&p.mop)}
 function teamPower(todaySP){
@@ -374,6 +375,7 @@ function compTick(){for(let guard=0;guard<8;guard++){const ci=compOf(S.lv);if(ci
   if(C.t==='L'){const G=m.sched.length;if(m.gi<G){if(stageAt(C,m.gi,G)>S.lv&&ok){advance();continue}return}
     if(S.lv<C.b){if(ok){advance();continue}return}if(!ok)return;
     {const rk=rankOf(m),us=m.T.__us;S.lastRank=rk;try{seasonAwards()}catch(_){}
+      S.prevSt={n:C.n,ss:m.ss,cut:C.cut,d:bbD(),rk,sd:standings(m).map(x=>({n:x.n,w:x.w,l:x.l}))};
       if(rk<=C.cut){S.log.unshift({d:S.day,t:`🏁 ${C.n}を${rk}位（${us[0]}勝${us[1]}敗）で終了。${C.cut===1?'優勝！':'通過圏内！'}`});toast(`${C.n} ${rk}位で突破！`);advance();if(C.bye&&rk<=C.bye.r){while(S.lv<C.bye.to){(S.stDone=S.stDone||[]).push(S.lv);S.lv++}S.sty=null;storyTick();S.log.unshift({d:S.day,t:'⏩ '+C.bye.msg})}continue}
       S.log.unshift({d:S.day,t:`🔁 ${C.n}は${rk}位（${us[0]}勝${us[1]}敗）。${C.cut}位以内に届かず、もう1シーズン`});toast(`${rk}位…もう1シーズン`);
       S.cmp={c:ci,ss:m.ss+1,T:Object.fromEntries(Object.keys(m.T).map(k=>[k,[0,0]])),card:null,ser:null,ws:null,v:3};mkSched(C,S.cmp);S.lv=C.a;S.sty=null;cmp();return}}
@@ -414,7 +416,8 @@ function daily(){
   // 疲労回復
   S.roster.forEach(p=>{if(p.pos!=='B')return;if(isOff(p)){p.offN=(p.offN||0)+1;p.bf=Math.max(0,(p.bf||0)-(p.offN>=2?80:30))}else{p.offN=0;if(p.bf)p.bf=Math.max(0,p.bf-8)}});
   btCheck(prev,td);
-  S.roster.forEach(p=>{if(p.pos==='P')p.fat=Math.max(0,(p.fat||0)-(IT().nutri?40:25)-pStam(p).rec)});
+  /* 二刀流：前日に野手として出場した投手側は回復量×0.75 */
+  S.roster.forEach(p=>{if(p.pos==='P')p.fat=Math.max(0,(p.fat||0)-((IT().nutri?40:25)+pStam(p).rec)*(p.bd===prev?.75:1))});
   // 年俸（月曜）
   if(T.getDay()===1&&S.paid!==td){const w=S.roster.reduce((a,p)=>a+p.sal/52,0)+(S.staff||[]).reduce((a,x)=>a+x.sal/2/52,0);S.cash-=w;S.paid=td;S.log.unshift({d:td,t:'週給を支払い '+money(-w)})}
   // 募集ステージの判定
@@ -456,7 +459,7 @@ function runRsv(td){const r=S.rsv;if(!r||r.d>=td)return null;S.rsv=null;const ou
 function dhSecond(td){const ok=S.mday===td&&S.last&&!S.last.pr&&S.lv>=5&&compOf(S.lv)>=0&&!compWaiting()&&starters().length>=2&&S.btOff!==td;
   if(!ok){S.cash+=RSV$;S.log.unshift({d:td,t:'⚾ ダブルヘッダー中止（2試合目が組めず）・返金 '+money(RSV$)});return false}
   const g1=S.last,gn=S.gno||0;(g1.pl||[]).forEach(x=>{if(x.role==='先発'){const q=S.roster.find(p=>p.id===x.id);if(q)q.rest=gn}});
-  playMatch(td,false);const t1=(g1.win?'○ ':'● ')+g1.a+'-'+g1.b+' '+g1.vs;S.last.cm=(S.last.cm?S.last.cm+'　':'')+'ダブルヘッダー第2試合（第1試合：'+t1+'）';S.log.unshift({d:td,t:'⚾ ダブルヘッダー第2試合'});return true}
+  const G1={...g1};delete G1.g1;playMatch(td,false);S.last.g1=G1;S.log.unshift({d:td,t:'⚾ ダブルヘッダー第2試合'});return true}
 function tryMatch(td){if(S.btOff===td)return false;if(isNight()||S.mday===td||pitchers().length<1)return false;const rent=S.roster.some(p=>p.rent);
   if(rent&&rentOK())playMatch(td,compWaiting());else if(rent&&allH()>=9)playMatch(td,true);else if(!rent&&S.lv>=5&&heads()>=9)playMatch(td,compWaiting());else return false;S.mday=td;return true}
 function advance(){const st=stage();(S.stDone=S.stDone||[]).includes(S.lv)||S.stDone.push(S.lv);{const y=STY[S.lv];if(y&&S.sty&&S.sty.lv===S.lv&&!S.sty.c)stEv('c',y.c,S.lv)}S.lv++;storyTick();S.wins=0;S.lose=0;S.log.unshift({d:S.day,t:'🎉 Lv.'+st[0]+'「'+st[6]+'」達成。次は'+(stage()[4])});toast('Lv.'+S.lv+'へ進出！')}
@@ -689,7 +692,7 @@ function pa(b,pq,def,R,sl,on){const q=pq.q,m=b.m,pw=b.p,dom=(m+pw)/2/Math.max(.0
   if(R()<cl(.008+.05*(1-(def.f*.6+def.c*.4)),.004,.07))return 'E';return gb?'GO':'FO'}
 /* 半イニング。bat=打者配列、ix=打順位置、pit=投手、def=守備（f,c,a と各選手）、st=記録先 */
 const PCN={K:4.8,BB:5.6,HR:3.4,'3B':3.4,'2B':3.4,'1B':3.3,E:3.4,GO:3.3,FO:3.5};
-function half(bat,ix,pit,def,R,lg,lim=99){let o=0,runs=0,er=0,bs=[null,null,null],so=0,h=0,e=0,bb=0,pc=0;const ev=[];
+function half(bat,ix,pit,def,R,lg,lim=99,cap=1e9,o0=0,bs0=null){let o=o0,runs=0,er=0,bs=bs0||[null,null,null],so=0,h=0,e=0,bb=0,pc=0,cut=false;const ev=[];
   const score=(who,earned)=>{runs++;if(earned)er++;if(who&&who.box)who.box.r=(who.box.r||0)+1};
   while(o<3){
     // 盗塁
@@ -712,8 +715,10 @@ function half(bat,ix,pit,def,R,lg,lim=99){let o=0,runs=0,er=0,bs=[null,null,null
     if(bx)bx.rbi+=rb;
     if(lg&&rb&&t!=='HR')ev.push({k:t==='E'?'er':'rbi',p:b,n:rb,t});
     if(runs>=lim){if(lg&&ev.length)ev[ev.length-1].walk=1;break}
+    /* 球数の上限（目安+70球）に達したらイニング途中で交代 */
+    if(o<3&&pc>=cap){cut=true;break}
   }
-  return {runs,er,so,h,e,ev,bb,pc:Math.round(pc),outs:o}}
+  return {runs,er,so,h,e,ev,bb,pc:Math.round(pc),outs:o,po:Math.min(3,o)-o0,bs,cut}}
 /* 1試合。lg=記録あり（false なら勝率推定用） */
 const SG=1.6;
 /* 相手チームの個性：打順の役割・先発ローテ・ブルペン（平均の強さはステージ戦力のまま） */
@@ -755,8 +760,16 @@ function oppRoster0(st){let r=hs(st[4]+'#'+st[0])>>>0;const R=()=>{r=(r+0x6D2B79
   return {B,rot,pen,def,sup,star}}
 const pAvail=p=>!(p.lg===(S.gno||0)-1&&(p.cd||0)>=2)&&(p.fat||0)<80&&p.rest!==(S.gno||0);
 const isLong=p=>(p.st.s||0)>=160;
-const spLimit=p=>Math.round((68+(p.st.s||0)/255*57)*pStam(p).lim-(p.fat||0)*.35+((tE(p).st||0)>=.03?8:0));
-const fadePc=(p,pc,PL)=>{const d=Math.min(4,Math.max(0,(pc-(PL-30))/30)),o=Math.min(3,Math.max(0,(pc-PL)/30));return d?{...p,q:p.q*(1-.12*d),k:p.k*(1-.08*d),tb:.04*o,th:Math.pow(1.3,o),tw:.02*o}:p};
+/* スタミナ→球数の目安（ランク表）：G20-35 F40-55 E60-75 D80-90 C95-105 B110-115 A120-125 S130-140 */
+const STB=[[0,20],[39,35],[40,40],[79,55],[80,60],[119,75],[120,80],[159,90],[160,95],[199,105],[200,110],[219,115],[220,120],[239,125],[240,130],[255,140]];
+const stamPc=s=>{s=Math.max(0,Math.min(255,s||0));for(let i=1;i<STB.length;i++){const[a,x]=STB[i-1],[b,y]=STB[i];if(s<=b)return x+(y-x)*(b>a?(s-a)/(b-a):0)}return 140};
+/* リーグ補正：草野球（〜Lv10）+25球・社会人（〜Lv30）+10球・それ以上は表どおり */
+const stLgB=()=>S.lv<=10?25:S.lv<=30?10:0;
+const spLimit=(p,nb)=>Math.max(15,Math.round((stamPc(p.st.s)+(nb?0:stLgB()))*pStam(p).lim-(p.fat||0)*.35+((tE(p).st||0)>=.03?8:0)));
+/* 目安超えの能力ダウン：+10球で10%・+30球で50%・+40球で75%・+60球で95%（+70球で強制降板） */
+const OVR=[[0,0],[10,.10],[30,.50],[40,.75],[60,.95]];
+const ovDrop=o=>{if(o<=0)return 0;for(let i=1;i<OVR.length;i++){const[a,x]=OVR[i-1],[b,y]=OVR[i];if(o<=b)return x+(y-x)*(o-a)/(b-a)}return .95};
+const fadePc=(p,pc,PL)=>{const f=ovDrop(pc-PL);if(!f)return p;const o=f*3;return {...p,q:p.q*(1-f),k:p.k*(1-f),tb:.04*o,th:Math.pow(1.3,o),tw:.02*o}};
 const fadeP=(p,inn,cap)=>{const d=Math.max(0,inn-(cap-2));return d?{...p,q:p.q*(1-.05*d),k:p.k*(1-.03*d)}:p};
 /* ===== 守備位置 ===== */
 const POS=['捕','一','二','三','遊','左','中','右'],PW8={捕:.16,一:.09,二:.14,三:.11,遊:.17,左:.09,中:.14,右:.10};
@@ -788,36 +801,58 @@ function gameLineup(rot){const DH=S.dh!==false,OHT=S.oht!==false,L0=lineup();
   const off=!DH||(tw&&L0.includes(tw)&&!OHT);if(!off)return {L:L0,ps:-1,tw,off};
   const twAt=tw?L0.indexOf(tw):-1,L=L0.filter(x=>x!==tw).slice(0,8),pb=tw||(rot?asBat(rot):null);if(!pb)return {L:L0,ps:-1,tw,off:false};
   const ps=S.pslot!=null?Math.min(8,S.pslot):twAt>=0&&twAt<9?Math.min(twAt,8):8;L.splice(ps,0,pb);return {L,ps,tw,off,bench:hitters().filter(x=>!L.includes(x)&&x!==tw)}}
-function simGame(st,rot,lg,R=Math.random,oi=0){const op0=oppOf(st),GL=gameLineup(rot),L=GL.L,rl=relievers().concat(behinds(),mopUps()),n=Math.max(.05,op0.n),T=v=>cl(.5*Math.pow(Math.max(v,.001)/n,SG),0,4.0),pq0=Math.max(.05,op0.P.q),pk0=Math.max(.05,op0.P.k);
+function simGame(st,rot,lg,R=Math.random,oi=0){const op0=oppOf(st),GL=gameLineup(rot),L=GL.L,rl=relievers().concat(winLongs(),behinds(),mopUps()),n=Math.max(.05,op0.n),T=v=>cl(.5*Math.pow(Math.max(v,.001)/n,SG),0,4.0),pq0=Math.max(.05,op0.P.q),pk0=Math.max(.05,op0.P.k);
   const OR=oppRoster(st),op={n,B:OR.B,def:OR.def},opOff=S.dh===false;
   const rel=b=>({...b,m:T(b.m),p:T(b.p),r:T(b.r),f:T(b.f),c:T(b.c),a:T(b.a)}),relP=x=>x&&({...x,q:cl(.5*Math.pow(Math.max(x.q,.001)/pq0,SG),0,4.0),k:cl(.5*Math.pow(Math.max(x.k,.001)/pk0,SG),0,4.0)});
   const my=L.map(p=>({...rel(bR(p)),box:lg?{ab:0,h:0,hr:0,rbi:0,sb:0,r:0,bb:0,so:0,tb:0}:null,ref:p})),myDef=(()=>{const pm=posMapFor(GL);let f=0,a=0,aw=0,ca=.12;const fl=[],seen=new Set();my.forEach(x=>{const pos=pm[x.id];if(!PSK[pos])return;seen.add(pos);const k=pskR(x,pos)*posPen(x.ref,pos);f+=PW8[pos]*k;fl.push({p:x.ref,w:PW8[pos]*Math.max(.05,1.3-k)});
       if('三遊左中右'.includes(pos)){a+=x.a;aw++}if(pos==='捕')ca=x.a});POS.forEach(p=>{if(!seen.has(p))f+=PW8[p]*.12});return {f,c:f,a:aw?a/aw:.3,ca,fl,pm}})();
   const BX=()=>lg?{ab:0,h:0,hr:0,rbi:0,sb:0,r:0,bb:0,so:0,tb:0}:null;const opB=op.B.map((b,i)=>({...b,box:BX(),pz:OPOS[i]}));if(opOff)opB[8]={name:OR.rot[oi%5].name,t:'投手',m:.12,p:.08,r:.3,f:.5,c:.5,a:.5,bal:1,box:BX(),pz:'投'};const allOp=opB.slice(),oplog=new Map();const allMy=my.slice(),sp=relP(pR(rot)),ip=rot?(rl.length?cl(Math.round(5+(rot.st.s||0)/255*4-(rot.fat||0)/40)+((tE(rot).st||0)>=.03?1:0),4,9):9):9;
   const us={i:0},them={i:0},ls=[[],[]],evs=[];let A=0,B=0,H=[0,0],E=[0,0];
-  const plog=new Map();const use=(p,t,role)=>{if(!p.ref)return;const k=plog.get(p.ref)||{outs:0,er:0,so:0,h:0,bb:0,r:0,pc:0,role,ord:plog.size};k.outs+=3;k.er+=t.er;k.so+=t.so;k.h+=t.h;k.bb+=t.bb;k.r+=t.runs;k.pc+=t.pc;plog.set(p.ref,k)};
-  const RP=rl.map((x,i)=>({ref:x,P:relP(pR(x)),role:x.mop?'敗戦処理':x.bh?'ビハインド':i===0?'抑え':i===1?'セットアッパー':isLong(x)?'ロング':'中継ぎ',ok:pAvail(x),used:false}));let svOpp=false,cloIn=null;
+  const plog=new Map();const use=(p,t,role)=>{if(!p.ref)return;const k=plog.get(p.ref)||{outs:0,er:0,so:0,h:0,bb:0,r:0,pc:0,role,ord:plog.size};k.outs+=(t.po??3);k.er+=t.er;k.so+=t.so;k.h+=t.h;k.bb+=t.bb;k.r+=t.runs;k.pc+=t.pc;plog.set(p.ref,k)};
+  const RP=rl.map((x,i)=>({ref:x,P:relP(pR(x)),role:x.mop?'敗戦処理':x.bh?'ビハインド':x.wl?'勝ちロング':i===0?'抑え':i===1?'セットアッパー':isLong(x)?'ロング':'中継ぎ',ok:pAvail(x),used:false}));let svOpp=false,cloIn=null;
   const PL=rot?spLimit(rot):100;let mySP=true,myRA=0,myOut=0,myKO=null,cur=null,curPc=0,spPc=0,early=false;const oSP=OR.rot[oi%5];let opSP=true,opRA=0,opOut=0,opKO=null;
   const pickRP=(inn,lead)=>{const av=RP.filter(r=>!r.used&&r.ok),any=RP.filter(r=>!r.used);const by=role=>av.find(r=>r.role===role);let r=null;
     /* 3点差以上のビハインド：ビハインド救援。5点差以上か、ビハインド陣がいなければ敗戦処理 */
     if(lead<=-3){if(lead<=-5)r=by('敗戦処理');if(!r)r=av.filter(x=>x.role==='ビハインド').sort((a,b)=>val(b.ref)-val(a.ref))[0];if(!r)r=by('敗戦処理');return r||null}
+    /* 4点差以上のリード：勝ちロングを優先 */
+    if(lead>=4){r=av.filter(x=>x.role==='勝ちロング').sort((a,b)=>val(b.ref)-val(a.ref))[0]||null}
     /* リードか2点差以内：勝ちパターン */
     if(!r&&inn>=9&&lead>=0&&lead<=3)r=by('抑え');
     if(!r&&inn===8&&lead>=-1&&lead<=3)r=by('セットアッパー');
     if(!r&&early&&inn<=6)r=by('ロング');
     if(!r)r=av.filter(x=>x.role==='中継ぎ'||x.role==='ロング').sort((a,b)=>val(b.ref)-val(a.ref))[0];
     if(!r&&inn>=8&&lead>=-1&&lead<=4)r=by('セットアッパー')||by('抑え');return r||null};
+  /* 強制降板用：役割を問わず投げられる救援、いなければ疲れていても空いている救援 */
+  const forceRP=()=>{const r=RP.filter(x=>!x.used&&x.ok).sort((a,b)=>val(b.ref)-val(a.ref))[0]||RP.filter(x=>!x.used).sort((a,b)=>val(b.ref)-val(a.ref))[0];return r||null};
+  let lastR=0,lastH=0,forced=false;
   for(let inn=1;inn<=18;inn++){
     // 表：相手の攻撃（うちの投手）
-    if(mySP&&rl.length&&(inn>9||spPc>=PL+(myRA<=Math.max(1,Math.floor((inn-1)/3))&&A>=B?10:0)||myRA>=(inn<=4?5:4)+Math.round((rot&&rot.st.s||0)/255*2))){mySP=false;if(inn<=6&&spPc<PL)myKO=inn;early=inn<=5}
+    if(mySP&&rl.length){const lead=A-B,shell=myRA>=(inn<=4?5:4)+Math.round((rot&&rot.st.s||0)/255*2),over=spPc-PL;let pull=false;
+      if(inn>9||shell||over>=55)pull=true;
+      /* リード中：勝利投手の権利（5回＝15アウト）までは、スタミナが切れても投げる */
+      else if(lead>0&&myOut<15)pull=false;
+      /* リード中で権利あり：目安を超えたら、6回以降に失点か2安打以上で継投 */
+      else if(lead>0)pull=over>=0&&inn>=6&&(lastR>0||lastH>=2);
+      else pull=spPc>=PL+(myRA<=Math.max(1,Math.floor((inn-1)/3))&&A>=B?10:0);
+      if(pull){mySP=false;forced=over>=55;if(inn<=6&&spPc<PL)myKO=inn;early=inn<=5}}
     let pit,role='先発';
     if(mySP||!rl.length)pit=fadePc(sp,spPc,PL);
     else{const lead=A-B,keep=cur&&(cur.role==='ロング'&&curPc<30+(cur.ref.st.s||0)/255*40&&inn<=7||cur.role==='敗戦処理'&&lead<=-3&&curPc<45+(cur.ref.st.s||0)/255*45||cur.role==='ビハインド'&&lead<=-3&&curPc<32);
-      if(!keep){let r=pickRP(inn,lead);if(r){r.used=true;cur=r;curPc=0;if(r.role==='抑え'&&cloIn==null){cloIn=inn;svOpp=lead>0}}}
+      const cLim=cur?(cur.role==='ロング'||cur.role==='敗戦処理'||cur.role==='勝ちロング'?75:cur.role==='ビハインド'?50:40):0;
+      const keep2=keep||cur&&cur.role==='勝ちロング'&&lead>=4&&curPc<30+(cur.ref.st.s||0)/255*45;
+      const curForce=cur&&curPc-cLim>=55;
+      if(!keep2||curForce){let r=pickRP(inn,lead);if(!r&&(forced||curForce))r=forceRP();if(r){r.used=true;cur=r;curPc=0;if(r.role==='抑え'&&cloIn==null){cloIn=inn;svOpp=lead>0}}}
       if(!cur)mySP=true;
-      pit=cur?fadePc(cur.P,curPc,cur.role==='ロング'||cur.role==='敗戦処理'?75:cur.role==='ビハインド'?50:40):fadePc(sp,spPc,PL);role=cur?cur.role:'先発'}
-    const t=half(opB,them,pit,myDef,R,lg);B+=t.runs;H[1]+=t.h;E[0]+=t.e;ls[1].push(t.runs);use(pit,t,role);if(mySP||!rl.length){myRA+=t.runs;myOut+=3;spPc+=t.pc}else curPc+=t.pc;
-    if(lg){let le=null;t.ev.forEach(e=>{if(e.k==='e')le=pickFl(myDef.fl,R)||pick(L,R);evs.push({...e,inn,top:1,pit:pit.name,emy:e.k==='e'||e.k==='er'?le:null})});if(t.runs)evs.push({k:'ir',inn,top:1,n:t.runs})}
+      pit=cur?fadePc(cur.P,curPc,cur.role==='ロング'||cur.role==='敗戦処理'||cur.role==='勝ちロング'?75:cur.role==='ビハインド'?50:40):fadePc(sp,spPc,PL);role=cur?cur.role:'先発'}
+    {const cLimOf=c=>c.role==='ロング'||c.role==='敗戦処理'||c.role==='勝ちロング'?75:c.role==='ビハインド'?50:40;let iR=0,o0=0,bs0=null;
+    for(let seg=0;seg<8;seg++){const isSP=mySP||!rl.length,lim0=isSP?PL:cLimOf(cur),usedPc=isSP?spPc:curPc,canSwap=rl.length&&RP.some(x=>!x.used),cap=canSwap?Math.max(1,lim0+70-usedPc):1e9;
+      const t=half(opB,them,pit,myDef,R,lg,99,cap,o0,bs0);B+=t.runs;iR+=t.runs;H[1]+=t.h;E[0]+=t.e;use(pit,t,role);
+      if(isSP){myRA+=t.runs;myOut+=t.po;spPc+=t.pc;if(!seg){lastR=t.runs;lastH=t.h}else{lastR+=t.runs;lastH+=t.h}}else curPc+=t.pc;
+      if(lg){let le=null;t.ev.forEach(e=>{if(e.k==='e')le=pickFl(myDef.fl,R)||pick(L,R);evs.push({...e,inn,top:1,pit:pit.name,emy:e.k==='e'||e.k==='er'?le:null})})}
+      if(!t.cut)break;
+      const lead=A-B;let r=pickRP(inn,lead);if(!r||r===cur)r=forceRP();if(!r)break;if(isSP){mySP=false;forced=true}
+      r.used=true;cur=r;curPc=0;role=r.role;pit=fadePc(r.P,0,cLimOf(r));o0=t.outs;bs0=t.bs;if(r.role==='抑え'&&cloIn==null){cloIn=inn;svOpp=lead>0}}
+    ls[1].push(iR);if(lg&&iR)evs.push({k:'ir',inn,top:1,n:iR})}
     if(inn>=9&&A>B){ls[0].push('x');break}
     // 裏：うちの攻撃（相手の投手）
     if(opSP&&(inn>oSP.ip||opRA>=(inn<=4?5:4)+Math.round((oSP.m-1)*4))){opSP=false;if(inn<=oSP.ip){opKO=inn;if(lg)evs.push({k:'ko',inn,top:0,n:opRA})}}
@@ -865,7 +900,12 @@ function playMatch(td,pr){setAway();const SK0=pr?null:scopeKey();
     if(rot){if(win){const wp=spK.outs>=15?rot:(rl[1]||clo);if(wp)tg(real(wp)).forEach(c=>c.w++)}else tg(real(rot)).forEach(c=>c.l++)}
     if(win&&clo&&g.cloIn&&g.svOpp)tg(real(clo)).forEach(c=>c.sv++)}
   if(!pr&&S.lv>=11)g.my.forEach(x=>{const r=x.ref&&S.roster.find(q=>q.id===x.ref.id&&q.pos==='B');if(r){const nb=(r.bf||0)+12+(g.pm[x.id]==='捕'?5:0)+((r.st.r||0)>=150?3:0);if(nb>100){const n=2+Math.floor(Math.random()*Math.random()*9);S.inj=S.inj||{};S.inj[baseId(r)]=(S.gno||0)+1+n;r.bf=0;S.log.unshift({d:bbD(),t:'🩹 '+r.name+'が故障（疲労の蓄積）：'+n+'試合離脱'});toast('🩹 '+r.name+'が故障…'+n+'試合離脱')}else r.bf=nb}});
-  {const gn=S.gno||0;g.plog.forEach((k,p)=>{const r=S.roster.find(x=>x.id===p.id);if(!r)return;r.fat=Math.min(100,Math.round((r.fat||0)+k.pc*(k.role==='先発'?.45:k.role==='ロング'||k.role==='敗戦処理'?.6:1.1)*pStam(r).fat));if(r.fat>=80)r.rest=gn+1;r.cd=r.lg===gn-1?(r.cd||0)+1:1;r.lg=gn});S.gno=gn+1}
+  {const gn=S.gno||0;g.plog.forEach((k,p)=>{const r=S.roster.find(x=>x.id===p.id);if(!r)return;r.fat=Math.min(100,Math.round((r.fat||0)+k.pc*(k.role==='先発'?.45:k.role==='ロング'||k.role==='敗戦処理'||k.role==='勝ちロング'?.6:1.1)*pStam(r).fat));if(r.fat>=80)r.rest=gn+1;r.cd=r.lg===gn-1?(r.cd||0)+1:1;r.lg=gn});
+   /* 二刀流は体が1つ：投げたら野手側にも、打席に立ったら投手側にも疲労が乗る */
+   const mate=q=>S.roster.find(x=>x!==q&&(x.id===q.twin||x.id===q.twinOf||x.twinOf===q.id||x.twin===q.id));
+   if(!pr){g.plog.forEach((k,pp)=>{const r=S.roster.find(x=>x.id===pp.id),b=r&&mate(r);if(b&&b.pos==='B'&&S.lv>=11)b.bf=Math.min(99,Math.round((b.bf||0)+k.pc*.12))});
+    g.my.forEach(x=>{const r=x.ref&&S.roster.find(q=>q.id===x.ref.id&&q.pos==='B'),q=r&&mate(r);if(q&&q.pos==='P')q.bd=td;if(q&&q.pos==='P'&&!g.plog.has(q)&&![...g.plog.keys()].some(k=>k.id===q.id)){q.fat=Math.min(100,Math.round((q.fat||0)+6));if(q.fat>=80)q.rest=gn+1}})}
+   S.gno=gn+1}
   const bLines=g.my.map((x,i)=>({id:x.ref.id,n:x.name,pos:g.pm[x.id]||(i<9?'投':'代'),...x.box}));
   const pLines=[...g.plog.entries()].sort((a,b)=>a[1].ord-b[1].ord).map(([p,k])=>({id:p.id,n:p.name,role:k.role,ip:Math.floor(k.outs/3)+(k.outs%3?'.'+k.outs%3:''),pc:k.pc,h:k.h,r:k.r,er:k.er,so:k.so,bb:k.bb}));
   const hrK=g.my.filter(x=>x.box&&x.box.hr).sort((x,y)=>y.box.hr-x.box.hr)[0],walk=g.evs.some(e=>e.walk);
@@ -976,7 +1016,17 @@ function btCard(){let h=scdCard();if(S.btOff===bbD())h+=`<div class="card" style
 let RCR=null;const reRatio=c=>{RCR=RCR||{};if(RCR[c])return RCR[c];const a=DATA.db.map((r,i)=>i).filter(i=>DATA.db[i][2]===c).map(i=>price(i)/Math.max(1,dbVal(i))).sort((x,y)=>x-y);return RCR[c]=a[a.length>>1]||100};
 const reCost=e=>Math.round(val(e.p)*reRatio(e.p.cls||'社会人')/1000)*1000;
 function exCard(){const L=S.exiled||[];if(!L.length)return '';return `<div class="sec">退団者リスト<span>再獲得はCRに応じた費用</span></div>`+L.map((e,j)=>{const c=reCost(e);return `<div class="row"><span class="pill r">${e.p.pos==='B'?'野手':'投手'}</span><div class="nm">${esc(e.p.name)}<small>${SCD[e.k][0]} ${esc(SCD[e.k][1])}（${e.d.slice(5).replace('-','/')}）<br>CR ${fmt(val(e.p))}</small></div><button class="btn ${S.cash>=c?'g':''}" data-a="reget" data-i="${j}" ${S.cash>=c?'':'disabled'}>${money(c)}</button></div>`}).join('')}
-function restCard(){const L=S.roster.filter(p=>!p.twinOf&&isOut(p));if(!L.length)return '';return `<div class="sec">休み<span>${L.length}人</span></div>`+L.map(p=>{const n=suspN(p),ij=injN(p),why=ij?`🩹 故障で離脱 あと${ij}試合`:n?`📺 出場停止 あと${n}試合`:'💤 休養中（自分で休ませた）'+(p.offN>=1?'・'+(p.offN+1)+'日目は大きく回復':'');return `<div class="row" style="opacity:.85"><span class="pill">${p.pos==='B'?'野手':'投手'}</span><div class="nm">${esc(p.name)}<small>${why}${p.pos==='B'&&p.bf?'　疲労'+Math.round(p.bf):''}${p.pos==='P'&&p.fat?'　疲労'+Math.round(p.fat):''}</small></div>${n||ij?'':`<button class="btn s" data-a="rest" data-i="${p.id}">戻す</button>`}</div>`}).join('')}
+/* 疲労・連投で自動的に登板できない投手は「ブルペン外」として休みリストに出す */
+const penOut=p=>p.pos==='P'&&!isOut(p)&&!pAvail(p);
+const penWhy=p=>(p.fat||0)>=80?`🛌 ブルペン外：疲労${Math.round(p.fat)}（80未満に回復するまで登板なし）`:p.rest===(S.gno||0)?'🛌 ブルペン外：前の試合で投げすぎ（次の試合は登板なし）':'🛌 ブルペン外：3連投のため休み';
+function restCard(){const L=S.roster.filter(p=>!p.twinOf&&isOut(p)),Q=S.roster.filter(penOut);if(!L.length&&!Q.length)return '';
+  const qh=Q.map(p=>`<div class="row" style="opacity:.85"><span class="pill">投手</span><div class="nm">${esc(p.name)}${p.twinOf?'（投）':''}<small>${penWhy(p)}</small></div></div>`).join('');
+  return `<div class="sec">休み<span>${L.length+Q.length}人${Q.length?'（うちブルペン外'+Q.length+'）':''}</span></div>`+qh+L.map(p=>{const n=suspN(p),ij=injN(p),why=ij?`🩹 故障で離脱 あと${ij}試合`:n?`📺 出場停止 あと${n}試合`:'💤 休養中（自分で休ませた）'+(p.offN>=1?'・'+(p.offN+1)+'日目は大きく回復':'');return `<div class="row" style="opacity:.85"><span class="pill">${p.pos==='B'?'野手':'投手'}</span><div class="nm">${esc(p.name)}<small>${why}${p.pos==='B'&&p.bf?'　疲労'+Math.round(p.bf):''}${p.pos==='P'&&p.fat?'　疲労'+Math.round(p.fat):''}</small></div>${n||ij?'':`<button class="btn s" data-a="rest" data-i="${p.id}">戻す</button>`}</div>`}).join('')}
+/* 前シーズンの最終順位：終了日から2日後まで表示 */
+function prevStCard(){const P=S.prevSt;if(!P)return '';const age=Math.round((Date.parse(bbD())-Date.parse(P.d))/864e5);if(age>2){delete S.prevSt;return ''}
+  const top=P.sd[0];return `<details class="card" ${age<=1?'open':''} style="padding:8px 10px"><summary style="font-weight:800;font-size:13px">📋 ${esc(P.n)} 第${P.ss}シーズン 最終順位（${P.rk}位）<span class="mut" style="font-weight:400;font-size:11px">　あと${3-age}日表示</span></summary><table class="sdt" style="margin-top:6px"><tr><th></th><th>チーム</th><th>勝</th><th>敗</th><th>勝率</th><th>差</th></tr>`+
+  P.sd.map((x,i)=>`<tr class="${x.n==='__us'?'us':''} ${i===P.cut-1?'cut':''}"><td>${i+1}</td><td>${x.n==='__us'?'うちの球団':esc(x.n)}</td><td>${x.w}</td><td>${x.l}</td><td>${(x.w+x.l)?(x.w/(x.w+x.l)).toFixed(3).replace(/^0/,''):'-'}</td><td>${i?(((top.w-top.l)-(x.w-x.l))/2).toFixed(1):'-'}</td></tr>`).join('')+`</table></details>`}
+function resCard(l,lab){return `<div class="card">${lab?`<div style="font-weight:800;font-size:13px;margin-bottom:2px">${lab}</div>`:''}<div class="mut">${l.pr?'<span class="pill y">練習試合</span> ':''}${l.td}　vs ${esc(l.vs)}　勝率${Math.round(l.P*100)}%</div><div class="sc">${l.a} - ${l.b}<small>${l.win?'勝利':'敗北'}　先発：${esc(l.sp)}</small></div><div style="text-align:center;font-size:13px;margin-top:4px">${esc(l.line)}</div>${l.ls?lsTable(l):''}${l.cm&&l.td===S.mday?`<div style="text-align:center;font-size:12px;margin-top:6px;font-weight:700">${esc(l.cm)}</div>`:''}${l.hl&&l.hl.length?`<div style="border-top:1px dashed var(--bd);margin-top:8px;padding-top:6px;font-size:12.5px;line-height:1.75">${l.hl.map(x=>'・'+esc(x)).join('<br>')}</div>`:''}${l.box?boxScore(l):''}${l.wall&&l.td===S.mday?`<div class="card" style="margin:8px 0 0;background:var(--bg)"><b>勝利！…だが、まだ先へは進めない</b><div class="mut">🧱 ${esc(l.wall)}</div></div>`:''}<div class="mut" style="text-align:center">試合収入 ${money(l.inc)}${l.pr?'（練習試合・レンタル×0.8／成績は記録されません）':l.rn?`（レンタル${l.rn}人 −${l.rn*10}%）`:''}</div></div>`}
 function vT(){
   const st=stage(),l=S.last;
   let h=nightCard()+rqCard()+btCard()+travelBox();
@@ -984,17 +1034,24 @@ function vT(){
   else if(heads()<9)h+=`<div class="card"><b>選手が${heads()}人しかいません</b><div class="mut">9人揃うまで試合はできません。スカウトで補充してください。</div></div>`;
   else if(hitters().length<9)h+=`<div class="card mut">野手が${hitters().length}人なので、投手が打席にも立ちます（打撃は弱め）。</div>`;
   else if(!pitchers().length)h+=`<div class="card"><b>投手がいません</b><div class="mut">選手画面で誰かを投手に回すか、スカウトしてください。</div></div>`;
-  if(l)h+=`<div class="card"><div class="mut">${l.pr?'<span class="pill y">練習試合</span> ':''}${l.td}　vs ${esc(l.vs)}　勝率${Math.round(l.P*100)}%</div><div class="sc">${l.a} - ${l.b}<small>${l.win?'勝利':'敗北'}　先発：${esc(l.sp)}</small></div><div style="text-align:center;font-size:13px;margin-top:4px">${esc(l.line)}</div>${l.ls?lsTable(l):''}${l.cm&&l.td===S.mday?`<div style="text-align:center;font-size:12px;margin-top:6px;font-weight:700">${esc(l.cm)}</div>`:''}${l.hl&&l.hl.length?`<div style="border-top:1px dashed var(--bd);margin-top:8px;padding-top:6px;font-size:12.5px;line-height:1.75">${l.hl.map(x=>'・'+esc(x)).join('<br>')}</div>`:''}${l.box?boxScore(l):''}${l.wall&&l.td===S.mday?`<div class="card" style="margin:8px 0 0;background:var(--bg)"><b>勝利！…だが、まだ先へは進めない</b><div class="mut">🧱 ${esc(l.wall)}</div></div>`:''}<div class="mut" style="text-align:center">試合収入 ${money(l.inc)}${l.pr?'（練習試合・レンタル×0.8／成績は記録されません）':l.rn?`（レンタル${l.rn}人 −${l.rn*10}%）`:''}</div></div>`;
+  if(l){const dh=l.g1&&l.td===S.mday;h+=resCard(l,dh?'⚾ ダブルヘッダー 第2試合':'');if(dh)h+=resCard(l.g1,'⚾ ダブルヘッダー 第1試合')}
+  if(S.lv>=5)h+=prevStCard();
   h+=previewCard(S.lv>=5?gameRow():st);if(S.lv>=5){h+=teamStats();h+=raceCard();h+=compCard()}h+=storyCard(st);
   h+=`<div class="sec">進行<span>1日1試合・自動</span></div><div class="card"><div class="mut" style="margin-top:6px">戦力：自軍 ${fmt(teamPower())}（先発込み平均）　相手 ${fmt(st[2])}</div></div>`;
   h+=witBox();
   
   return h;
 }
+/* 疲労の表示：野手は0から常に表示（社会人Lv11〜で溜まる）、二刀流は投・打の両方を表示 */
+function fatPill(p){const m=S.roster.find(x=>x!==p&&(x.id===p.twin||x.id===p.twinOf)),B=p.pos==='B'?p:m&&m.pos==='B'?m:null,P=p.pos==='P'?p:m&&m.pos==='P'?m:null;
+  const bf=B&&S.lv>=11?Math.round(B.bf||0):null,pf=P?Math.round(P.fat||0):null,two=!!(B&&P);
+  if(bf!=null&&bf>=90)return ` <span class="pill" style="background:#d63a2f;color:#fff;font-weight:900">⚠ 疲労${two?'（打）':''}${bf} 故障の危険</span>${two&&pf?` <span class="pill r">投${pf}</span>`:''}`;
+  const parts=[];if(bf!=null&&(p.pos==='B'||two))parts.push((two?'打':'')+bf+(bf>60?'・不調':''));if(pf!=null&&(p.pos==='P'||two)&&(pf>0||two))parts.push((two?'投':'')+pf);
+  if(!parts.length)return '';const hi=Math.max(bf||0,pf||0);return ` <span class="pill ${hi>=40?'r':''}" ${hi<40?'style="background:#e3f1e8;color:#2f7a4f"':''}>疲労 ${parts.join('・')}</span>`}
 function prow(p,i,list,tg,note){
   const v=val(p),st=p.pos==='B'?`弾道${p.bal}・${BAT.map(k=>rk(k,p.st[k])).join('')}`:`${kmh(p.st.v)}km/h ${rank(p.st.k)}${rank(p.st.s)}　${arsS(p)}`;
   const tag=tg||(p.pos==='B'?(i<9?`${i+1}番`:'控え'):(p.role==='SP'?['エース','先発2','先発3','先発4','先発5'][starters().indexOf(p)]||'先発':['抑え','セット','中継ぎ','中継ぎ','中継ぎ'][relievers().indexOf(p)]||'中継ぎ'));
-  return `<div class="row" data-id="${p.id}"><span class="hdl" aria-label="つかんで移動">≡</span><span class="pill ${tag==='4番'||tag==='エース'?'y':''}">${tag}</span>${p.pos==='B'?pzChip(p):''}<div class="nm">${esc(p.name)}${ttlH(p)}${p.rent?` <span class="pill y">レンタル〜${p.rent.slice(5).replace('-','/')}</span>`:''}${p.tw?` <span class="pill" style="background:#d8c9f0">${TWN(p.tw)}</span>`:''}${p.pos==='P'&&p.fat>0?` <span class="pill r">疲労${Math.round(p.fat)}</span>`:''}${p.pos==='B'&&S.lv>=11&&(p.bf||0)>=40?(p.bf>=90?` <span class="pill" style="background:#d63a2f;color:#fff;font-weight:900">⚠ 疲労${Math.round(p.bf)} 故障の危険</span>`:` <span class="pill r">疲労${Math.round(p.bf)}${p.bf>60?'・不調':''}</span>`):''}${note?'<br>'+note:''}<small>${st}${(()=>{const sk=scopeKey(),c=sk&&p.sea&&p.sea[sk.k];if(c&&(c.g||c.pg)){const q={...p,cs:c};const t=p.pos==='B'?batLine(q):pitLine(q);return t?'<br>'+(sk.t==='シーズン'?'今季':'シリーズ')+' '+t:''}const t=p.pos==='B'?batLine(p):pitLine(p);return t?'<br>通算 '+t:''})()}</small></div><b>${fmt(v)}</b><button class="btn s" data-a="open" data-i="${p.id}">育成</button></div>`;
+  return `<div class="row" data-id="${p.id}"><span class="hdl" aria-label="つかんで移動">≡</span><span class="pill ${tag==='4番'||tag==='エース'?'y':''}">${tag}</span>${p.pos==='B'?pzChip(p):''}<div class="nm">${esc(p.name)}${ttlH(p)}${p.rent?` <span class="pill y">レンタル〜${p.rent.slice(5).replace('-','/')}</span>`:''}${p.tw?` <span class="pill" style="background:#d8c9f0">${TWN(p.tw)}</span>`:''}${fatPill(p)}${note?'<br>'+note:''}<small>${st}${(()=>{const sk=scopeKey(),c=sk&&p.sea&&p.sea[sk.k];if(c&&(c.g||c.pg)){const q={...p,cs:c};const t=p.pos==='B'?batLine(q):pitLine(q);return t?'<br>'+(sk.t==='シーズン'?'今季':'シリーズ')+' '+t:''}const t=p.pos==='B'?batLine(p):pitLine(p);return t?'<br>通算 '+t:''})()}</small></div><b>${fmt(v)}</b><button class="btn s" data-a="open" data-i="${p.id}">育成</button></div>`;
 }
 let PZM=null;
 const pzCls=z=>z==='捕'?'cat':z==='DH'?'dh':OF3.has(z)?'ofd':'ifd';
@@ -1013,10 +1070,10 @@ function vP(){
     note=`<div class="mut" style="margin:-2px 0 6px">${S.dh===false?'DHなし':'大谷ルールなし（二刀流が先発の日はDH解除）'}：投手の打順も ≡ で動かせます</div>`}
   else rows=hs.map((p,i)=>prow(p,i,null,null,i<9?posSel(p,PM):'')).join('');
   let h=`<div class="sec">野手（打順）<span>${hs.length}人・${S.dh===false?'DHなし':'DHあり'}</span></div>${note}<div class="mut" style="margin:-2px 2px 6px;font-size:11px">守備アイコンを長押しして、入れ替えたい人のアイコンへ（タップ→タップでも可）。<span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#3f7fd6"></span>内野 <span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#2f9e6a"></span>外野 <span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#d9621a"></span>捕手 <span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#8a7fb0"></span>DH${Object.keys(S.pmap||{}).length?` <button class="btn s" style="padding:2px 8px;font-size:11px" data-a="pzauto">自動に戻す</button>`:''}</div><div class="dg" data-g="B">${rows}</div>`+(hs.length?'':'<div class="empty">野手がいません</div>');
-  const sps=starters(),rps=relievers(),bhs=behinds(),mus=mopUps(),cur=sps.length?(S.rot||0)%sps.length:0,gn=S.gno||0,played=S.mday===bbD();
-  const spRow=(p,i)=>{const k=(i-cur+sps.length)%sps.length,lim=spLimit(p);return prow(p,i,null,i===0?'エース':'先発'+(i+1),`<span class="pill ${k===0?'y':''}" style="font-size:10px">${k===0?(played?'次の試合で先発':'今日の先発'):k+'試合後に先発'}</span> <span class="mut" style="font-size:10px">目安${lim}球</span>`)};
-  const rpRow=(p,i)=>{const role=p.mop?'敗戦処理':p.bh?'ビハインド':i===0?'抑え':i===1?'セットアッパー':isLong(p)?'ロング':'中継ぎ',ok=pAvail(p),yest=p.lg===gn-1;return prow(p,i,null,role,`${ok?'':`<span class="pill r" style="font-size:10px">${(p.fat||0)>=80||p.rest===(S.gno||0)?'疲労で休養':'3連投のため休養'}</span>`}${yest&&ok?` <span class="pill" style="font-size:10px">連投${p.cd||1}</span>`:''}${role==='ロング'?' <span class="mut" style="font-size:10px">スタミナ◎・序盤の降板時に長いイニングを担当</span>':''}${role==='ビハインド'?' <span class="mut" style="font-size:10px">3点差以上のビハインドで登板</span>':''}${role==='敗戦処理'?' <span class="mut" style="font-size:10px">5点差以上のビハインド、またはビハインド陣がいないとき（3点差以上）に登板</span>':''}`)};
-  h+=`<div class="sec">投手<span>${ps.length}人</span></div><div class="dg" data-g="P"><div class="psec">先発ローテーション（${sps.length}人）</div>`+sps.map(spRow).join('')+`<div class="row sep" data-id="__SEP"><b>勝ちパターン（${rps.length}人）</b><span class="mut" style="font-size:11px">リードか2点差以内で登板。1番上が抑え・2番目がセットアッパー。この線をまたぐと先発⇔救援が入れ替わります</span></div>`+rps.map(rpRow).join('')+`<div class="row sep" data-id="__BH" style="border-color:#d9821a;background:#fff2e2"><b>ビハインド救援（${bhs.length}人）</b><span class="mut" style="font-size:11px">3点差以上のビハインドで登板。勝ちパの消耗を防ぎます</span></div>`+bhs.map(rpRow).join('')+`<div class="row sep" data-id="__MOP" style="border-color:#8a7fb0;background:#efeaf8"><b>敗戦処理（${mus.length}人）</b><span class="mut" style="font-size:11px">5点差以上のビハインド、またはビハインド陣がいないときに登板。救援が誰もいなければ先発が続投します</span></div>`+mus.map((p,i)=>rpRow(p,i)).join('')+'</div>'+(ps.length?'':'<div class="empty">投手がいません。野手を「投手に回す」こともできます</div>');
+  const sps=starters(),rps=relievers(),wls=winLongs(),bhs=behinds(),mus=mopUps(),cur=sps.length?(S.rot||0)%sps.length:0,gn=S.gno||0,played=S.mday===bbD();
+  const spRow=(p,i)=>{const k=(i-cur+sps.length)%sps.length,lim=spLimit(p),raw=spLimit(p,1);return prow(p,i,null,i===0?'エース':'先発'+(i+1),`<span class="pill ${k===0?'y':''}" style="font-size:10px">${k===0?(played?'次の試合で先発':'今日の先発'):k+'試合後に先発'}</span> <span class="mut" style="font-size:10px">目安${raw}球${lim!==raw?`（補正後${lim}球）`:''}</span>`)};
+  const rpRow=(p,i)=>{const role=p.mop?'敗戦処理':p.bh?'ビハインド':p.wl?'勝ちロング':i===0?'抑え':i===1?'セットアッパー':isLong(p)?'ロング':'中継ぎ',ok=pAvail(p),yest=p.lg===gn-1;return prow(p,i,null,role,`${ok?'':`<span class="pill r" style="font-size:10px">${(p.fat||0)>=80||p.rest===(S.gno||0)?'疲労で休養':'3連投のため休養'}</span>`}${yest&&ok?` <span class="pill" style="font-size:10px">連投${p.cd||1}</span>`:''}${role==='ロング'?' <span class="mut" style="font-size:10px">スタミナ◎・序盤の降板時に長いイニングを担当</span>':''}${role==='ビハインド'?' <span class="mut" style="font-size:10px">3点差以上のビハインドで登板</span>':''}${role==='勝ちロング'?' <span class="mut" style="font-size:10px">4点差以上のリードで先発の後を長く投げる</span>':''}${role==='敗戦処理'?' <span class="mut" style="font-size:10px">5点差以上のビハインド、またはビハインド陣がいないとき（3点差以上）に登板</span>':''}`)};
+  h+=`<div class="sec">投手<span>${ps.length}人</span></div><div class="dg" data-g="P"><div class="psec">先発ローテーション（${sps.length}人）</div>`+sps.map(spRow).join('')+`<div class="row sep" data-id="__SEP"><b>勝ちパターン（${rps.length}人）</b><span class="mut" style="font-size:11px">リードか2点差以内で登板。1番上が抑え・2番目がセットアッパー。この線をまたぐと先発⇔救援が入れ替わります</span></div>`+rps.map(rpRow).join('')+`<div class="row sep" data-id="__WL" style="border-color:#2f9a5a;background:#e6f6ec"><b>勝ちロング（${wls.length}人）</b><span class="mut" style="font-size:11px">4点差以上のリードで優先して登板し、先発の後を長く投げます</span></div>`+wls.map(rpRow).join('')+`<div class="row sep" data-id="__BH" style="border-color:#d9821a;background:#fff2e2"><b>ビハインド救援（${bhs.length}人）</b><span class="mut" style="font-size:11px">3点差以上のビハインドで登板。勝ちパの消耗を防ぎます</span></div>`+bhs.map(rpRow).join('')+`<div class="row sep" data-id="__MOP" style="border-color:#8a7fb0;background:#efeaf8"><b>敗戦処理（${mus.length}人）</b><span class="mut" style="font-size:11px">5点差以上のビハインド、またはビハインド陣がいないときに登板。救援が誰もいなければ先発が続投します</span></div>`+mus.map((p,i)=>rpRow(p,i)).join('')+'</div>'+(ps.length?'':'<div class="empty">投手がいません。野手を「投手に回す」こともできます</div>');
   h+=restCard()+scdCard();
   h+=`<div class="mut" style="margin-top:8px">左の ≡ をつかんで上下に動かすと並べ替えられます。上から順に打順・先発ローテーション・救援の役割が決まります。休ませたい選手は「育成」画面の💤から休み枠へ。</div>`;
   return h;
@@ -1254,8 +1311,8 @@ function mkAll(r,i){const p=mk(r,i);if(!r[16])return [p];
   if(o.pos==='B'){o.bal=r[3];o.st=snapB({m:r[4],p:r[5],r:r[6],a:r[7],f:r[8],c:r[9]})}else{o.role=starters().length<5?'SP':'RP';o.ps=genArs(r[13],hs(r[0]),r[19]);o.st={v:vOf(r[10]),k:r[11],s:r[12],b:bOf(o.ps)}}
   p.twin=o.id;p.tw=r[16];return [p,o]}
 function applyOrder(g,ids){
-  if(g==='P'){const SEPS=['__SEP','__BH','__MOP'].map(k=>[k,ids.indexOf(k)]).filter(x=>x[1]>=0),grp=at=>{let g0=null,b=-1;SEPS.forEach(([k,i])=>{if(i<at&&i>b){b=i;g0=k}});return g0};let si=ids.indexOf('__SEP'),mi=ids.indexOf('__MOP');if(si<0)si=1e9;if(mi<0)mi=1e9;const pid=ids.filter(x=>S.roster.some(p=>p.id===x&&p.pos==='P')),ps=pid.map(id=>S.roster.find(p=>p.id===id)),ords=ps.map(p=>p.ord).sort((a,b)=>a-b);
-    ps.forEach((p,k)=>{const at=ids.indexOf(p.id),G=grp(at);p.ord=ords[k];p.role=G?'RP':'SP';p.mop=G==='__MOP';p.bh=G==='__BH'});if(ps.length&&!ps.some(p=>p.role==='SP')){ps[0].role='SP';ps[0].mop=false;ps[0].bh=false}
+  if(g==='P'){const SEPS=['__SEP','__WL','__BH','__MOP'].map(k=>[k,ids.indexOf(k)]).filter(x=>x[1]>=0),grp=at=>{let g0=null,b=-1;SEPS.forEach(([k,i])=>{if(i<at&&i>b){b=i;g0=k}});return g0};let si=ids.indexOf('__SEP'),mi=ids.indexOf('__MOP');if(si<0)si=1e9;if(mi<0)mi=1e9;const pid=ids.filter(x=>S.roster.some(p=>p.id===x&&p.pos==='P')),ps=pid.map(id=>S.roster.find(p=>p.id===id)),ords=ps.map(p=>p.ord).sort((a,b)=>a-b);
+    ps.forEach((p,k)=>{const at=ids.indexOf(p.id),G=grp(at);p.ord=ords[k];p.role=G?'RP':'SP';p.mop=G==='__MOP';p.bh=G==='__BH';p.wl=G==='__WL'});if(ps.length&&!ps.some(p=>p.role==='SP')){ps[0].role='SP';ps[0].mop=false;ps[0].bh=false;ps[0].wl=false}
     const nSP=ps.filter(p=>p.role==='SP');nSP.slice(6).forEach(p=>p.role='RP')}
   else{const pi=ids.indexOf('__P');if(pi>=0)S.pslot=Math.min(8,pi);const hid=ids.filter(x=>x!=='__P'&&S.roster.some(p=>p.id===x&&p.pos==='B')),hs=hid.map(id=>S.roster.find(p=>p.id===id)),ords=hs.map(p=>p.ord).sort((a,b)=>a-b);hs.forEach((p,k)=>p.ord=ords[k])}
   PVC=null;save();render()}
