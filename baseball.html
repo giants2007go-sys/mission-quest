@@ -316,8 +316,8 @@ function mkSched(C,m){const O=Object.keys(m.T).filter(n=>n!=='__us');let r=(hs(C
   m.sched=out;m.gi=0}
 const stageAt=(C,i,G)=>C.a+Math.min(C.b-C.a,Math.floor(i*(C.b-C.a+1)/G));
 function cardsOf(C,lv){const nm=[rowOf(lv)[4]],f=C.fill||[],ns=C.b-C.a+1;f.forEach((x,i)=>{if(C.b-(i%ns)===lv)nm.push(x)});return nm.flatMap(o=>C.single?[{o,h:1}]:[{o,h:1},{o,h:0}])}
-/* 他チーム同士の試合の強さにも、ジャイアニズムの弱体化を反映（シーズン通して弱くなる） */
-const teamPw=n=>{const d=1-giaDeb(n),r=STG.find(s=>s[4]===n);if(r)return r[2]*d;const C=COMP.find(c=>(c.fill||[]).includes(n));return C?fillRow(C,n,C.a)[2]*d:1};
+/* 他チーム同士の試合の強さにも、ストロークの逆鱗の弱体化を反映（シーズン通して弱くなる） */
+const teamPw=n=>{const r=STG.find(s=>s[4]===n);if(r)return oppRoster(r).pw;const C=COMP.find(c=>(c.fill||[]).includes(n));return C?oppRoster(fillRow(C,n,C.a)).pw:1};
 let AWAY=false;
 const needW=(C,lv)=>isWS(lv)?4:(C.ws&&C.ws[lv])||C.w||1;
 function cmp(){const ci=compOf(S.lv);if(ci<0)return null;const C=COMP[ci];
@@ -748,28 +748,113 @@ const teamOf=i=>{const r=DATA.db[i];return r&&r[20]?{t:r[20],core:r[1]==='B'?r[2
 const roleL=tm=>tm.star?'看板スター':tm.core?'主力':'控え';
 const pitOf=i=>{const r=DATA.db[i];if(r[1]==='P')return dbP(i);const ps=genArs(r[13],hs(r[0]),r[19]);return {pos:'P',role:'SP',name:r[0],st:{v:vOf(r[10]),k:r[11],s:r[12],b:bOf(ps)},ps}};
 function linkedNow(team){const L=team!=='__pc'&&linkIx()[team],tx=S.tx||{},g=goneSet(),own=new Set(S.roster.map(p=>p.db)),add=k=>Object.keys(tx).map(Number).filter(i=>tx[i]===team&&!own.has(i)&&DATA.db[i][1]===k);if(!L&&!Object.values(tx).includes(team))return {B:[],P:[]};return {B:(L?L.B.filter(i=>!g.has(i)):[]).concat(add('B')),P:(L?L.P.filter(i=>!g.has(i)):[]).concat(add('P'))}}
+
+/* ===================== 相手チームの名簿（個人の能力の積み上げ） =====================
+   ・チームごとに「型（15パターン）」と「主砲の打順」をランダム（チーム名から固定）で決める。型は画面に出さない
+   ・各枠のOVR（100点満点の目安）→ 選手の格。チームの打者9人・投手9人の合計が、従来のチーム戦力と同じになるように全体を合わせる
+   ・所属選手データの選手は、持ち味が一番近い枠に入り、その枠の強さまで能力を引き上げる（選手データ自体を変更：値段も変わる）
+   ・引き抜かれると名簿から消え、控えが埋める → チーム戦力は個人の合計で自然に下がる
+   ・弾道4は「NPBの4番打者以上」の証：NPB一軍（Lv66）以上の大砲・一発型と、主砲の打順のMVP級だけ */
+/* 打撃の物差しはミート重視（試合ではミートの差が得点に強く効くため。従来チームとの勝率が合うよう調整済み） */
+const WM=1.7,WP=0.3;const BAR={speed:{m:1.1,p:.6,r:1.5,a:.9,f:1.1,c:1.1,b:1},obp:{m:1.3,p:.8,r:1.1,a:.9,f:1,c:1,b:2},contact:{m:1.3,p:.8,r:1,a:1,f:1,c:1,b:2},bunt:{m:1,p:.5,r:1.2,a:1,f:1.2,c:1.2,b:1},
+ all:{m:1.1,p:1,r:1,a:1,f:1,c:1,b:2},clutch:{m:1.1,p:1.1,r:.9,a:1,f:1,c:1,b:3},slug:{m:.9,p:1.3,r:.9,a:1,f:.9,c:.9,b:3},cannon:{m:.8,p:1.5,r:.7,a:1.1,f:.8,c:.8,b:4},
+ onepow:{m:.6,p:1.4,r:.9,a:1,f:.9,c:.9,b:4},mvp:{m:1.2,p:1.3,r:1,a:1.1,f:1.1,c:1.1,b:3},glove:{m:.8,p:.7,r:1.1,a:1.2,f:1.4,c:1.4,b:1},catcher:{m:.9,p:.9,r:.7,a:1.4,f:1.3,c:1.3,b:2},
+ vet:{m:1.2,p:1,r:.7,a:.9,f:1.1,c:1.1,b:2},young:{m:.9,p:1,r:1.2,a:1.1,f:.9,c:.9,b:2},pinch:{m:1.1,p:1.3,r:.6,a:.8,f:.7,c:.7,b:3}};
+const PAR={power:{q:1.08,k:.85,ip:0},cg:{q:1,k:1.03,ip:1.5},finesse:{q:.95,k:1.15,ip:0},sinker:{q:.97,k:1.08,ip:.5},strike:{q:1.06,k:.92,ip:-.5},maker:{q:1,k:1,ip:.5},
+ grit:{q:.98,k:1.05,ip:0},homer:{q:1.04,k:.9,ip:0},closer:{q:1.08,k:1,ip:0},mid:{q:1,k:1,ip:0},long:{q:1,k:1,ip:1}};
+/* 15パターン：B=1〜9番[OVR,型]・P=[エース,先発2,3,4,5,セットアッパー,抑え]・bn=控え野手・md=中継ぎ */
+const TPAT=[
+ {n:'銀河系',B:[[84,'speed'],[88,'slug'],[94,'mvp'],[90,'cannon'],[82,'clutch'],[78,'slug'],[74,'vet'],[70,'glove'],[68,'speed']],P:[[92,'power'],[84,'maker'],[80,'maker'],[74,'maker'],[70,'grit'],[82,'strike'],[86,'closer']],bn:68,md:70},
+ {n:'生え抜き黄金期',B:[[80,'obp'],[82,'all'],[86,'clutch'],[84,'slug'],[78,'clutch'],[76,'contact'],[74,'young'],[72,'catcher'],[70,'speed']],P:[[86,'maker'],[80,'maker'],[78,'maker'],[74,'grit'],[70,'grit'],[78,'strike'],[82,'closer']],bn:70,md:72},
+ {n:'投手王国',B:[[74,'speed'],[72,'contact'],[80,'clutch'],[78,'slug'],[72,'clutch'],[70,'all'],[68,'glove'],[66,'catcher'],[64,'speed']],P:[[92,'cg'],[86,'cg'],[84,'maker'],[78,'maker'],[74,'sinker'],[74,'strike'],[78,'closer']],bn:66,md:68},
+ {n:'ブルペン王国',B:[[76,'obp'],[78,'slug'],[82,'clutch'],[80,'cannon'],[76,'clutch'],[72,'onepow'],[70,'all'],[68,'glove'],[66,'speed']],P:[[80,'long'],[74,'maker'],[72,'maker'],[68,'grit'],[66,'grit'],[86,'strike'],[90,'closer']],bn:72,md:78},
+ {n:'センターライン',B:[[78,'speed'],[76,'contact'],[80,'clutch'],[78,'slug'],[74,'clutch'],[72,'glove'],[70,'catcher'],[68,'glove'],[66,'bunt']],P:[[84,'maker'],[78,'maker'],[76,'maker'],[72,'grit'],[70,'grit'],[78,'strike'],[82,'closer']],bn:68,md:70},
+ {n:'MVP依存',B:[[70,'speed'],[68,'contact'],[96,'mvp'],[74,'clutch'],[70,'all'],[66,'young'],[64,'glove'],[60,'young'],[58,'speed']],P:[[78,'grit'],[70,'maker'],[66,'maker'],[62,'grit'],[58,'grit'],[68,'strike'],[74,'closer']],bn:58,md:60},
+ {n:'W大砲',B:[[74,'obp'],[72,'contact'],[90,'cannon'],[88,'cannon'],[72,'onepow'],[68,'all'],[64,'glove'],[60,'catcher'],[58,'speed']],P:[[76,'homer'],[68,'maker'],[64,'maker'],[60,'grit'],[56,'grit'],[66,'strike'],[70,'closer']],bn:58,md:60},
+ {n:'エース心中',B:[[70,'speed'],[68,'bunt'],[76,'clutch'],[74,'slug'],[70,'all'],[68,'all'],[66,'glove'],[64,'catcher'],[62,'speed']],P:[[94,'cg'],[68,'maker'],[64,'maker'],[60,'grit'],[58,'grit'],[66,'strike'],[72,'closer']],bn:60,md:60},
+ {n:'剛腕先発＋貧打',B:[[68,'speed'],[66,'bunt'],[72,'clutch'],[70,'slug'],[68,'all'],[64,'glove'],[62,'glove'],[60,'catcher'],[58,'speed']],P:[[90,'power'],[84,'power'],[80,'maker'],[74,'maker'],[70,'grit'],[72,'strike'],[76,'closer']],bn:60,md:64},
+ {n:'守護神特化',B:[[72,'contact'],[70,'contact'],[76,'clutch'],[74,'slug'],[72,'all'],[70,'all'],[68,'glove'],[66,'catcher'],[64,'speed']],P:[[76,'maker'],[72,'maker'],[70,'maker'],[66,'grit'],[64,'grit'],[80,'strike'],[92,'closer']],bn:64,md:68},
+ {n:'空中戦',B:[[76,'onepow'],[80,'slug'],[86,'cannon'],[84,'cannon'],[80,'onepow'],[76,'onepow'],[72,'onepow'],[68,'slug'],[66,'onepow']],P:[[78,'homer'],[72,'maker'],[70,'maker'],[66,'grit'],[64,'grit'],[74,'strike'],[76,'closer']],bn:66,md:66},
+ {n:'マシンガン繋ぎ',B:[[78,'contact'],[78,'contact'],[82,'contact'],[80,'clutch'],[78,'contact'],[76,'contact'],[74,'contact'],[72,'bunt'],[70,'contact']],P:[[78,'sinker'],[74,'maker'],[72,'maker'],[68,'grit'],[66,'grit'],[74,'strike'],[78,'closer']],bn:68,md:68},
+ {n:'マネーボール',B:[[80,'obp'],[78,'obp'],[82,'slug'],[80,'slug'],[76,'obp'],[74,'obp'],[72,'obp'],[68,'catcher'],[66,'obp']],P:[[80,'grit'],[76,'maker'],[74,'maker'],[70,'grit'],[68,'grit'],[78,'strike'],[80,'closer']],bn:70,md:72},
+ {n:'フリースインガー',B:[[76,'onepow'],[78,'slug'],[84,'slug'],[82,'onepow'],[78,'slug'],[74,'onepow'],[70,'all'],[66,'glove'],[64,'speed']],P:[[78,'strike'],[72,'maker'],[70,'maker'],[66,'grit'],[62,'grit'],[72,'strike'],[76,'closer']],bn:64,md:66},
+ {n:'終盤逆転',B:[[74,'contact'],[74,'obp'],[80,'clutch'],[78,'clutch'],[76,'clutch'],[74,'contact'],[72,'bunt'],[70,'all'],[68,'bunt']],P:[[80,'grit'],[74,'maker'],[72,'maker'],[68,'grit'],[66,'grit'],[76,'strike'],[82,'closer']],bn:72,md:70}];
+const PWR={cannon:3,onepow:2,slug:1,mvp:2};
+const bShape=a=>{const z=BAR[a]||BAR.all,o={m:z.m,p:z.p,r:z.r,a:z.a,f:z.f,c:z.c},q=val({pos:'B',bal:2,st:{m:100*o.m,p:100*o.p,r:100*o.r,a:100*o.a,f:100*o.f,c:100*o.c}})/val({pos:'B',bal:2,st:{m:100,p:100,r:100,a:100,f:100,c:100}}),k=1/Math.sqrt(Math.max(.05,q));for(const x in o)o[x]*=k;return o};
+const BSH={};const bShp=a=>BSH[a]||(BSH[a]=bShape(a));
+const lgDiv=lv=>lv<=30?2.9:lv<=50?2.0:lv<=80?1.1:.95;
+const TPL={};
+function tmPlan(st){const key=st[4]+'#'+st[0];if(TPL[key])return TPL[key];let r=hs(st[4]+'#plan')>>>0;const R=()=>{r=(r+0x6D2B79F5)>>>0;let t=r;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};
+  const pat=TPAT[Math.floor(R()*TPAT.length)],fr=/MLB|3A|WBC|グローバル|殿堂/.test(st[1])&&!/日本|チャイニーズ|韓国/.test(st[4]);
+  const W=fr?[[3,.30],[2,.20],[1,.35],[0,.15]]:[[3,.55],[2,.20],[1,.20],[0,.05]];let u=R(),ps=3;for(const[k,w]of W){if(u<w){ps=k;break}u-=w}
+  const B=pat.B.map(([o,a])=>({o,a}));let bi=0,bs=-1;B.forEach((x,k)=>{const v=(PWR[x.a]||0)*100+x.o;if(v>bs){bs=v;bi=k}});if(bi!==ps){const t=B[bi];B[bi]=B[ps];B[ps]=t}
+  const n0=Math.max(.05,nOfT(st[2])),X0=n0*255*.955,nb=st[0]>=66;
+  let dF=1;const absB=(lvl,a,k,jt)=>{const sh=bShp(a),z={};['m','p','r','a','f','c'].forEach(x=>z[x]=Math.max(1,Math.min(255,Math.round(X0*lvl*sh[x]*(x==='m'||x==='p'?1:dF)*(jt?jt[x]:1)))));let b=BAR[a]?BAR[a].b:2;if(b>=4&&!(nb&&(a==='cannon'||a==='onepow'||(a==='mvp'&&k===ps))))b=3;return {st:z,bal:b}};
+  const vB=(lvl,a,k)=>{const x=absB(lvl,a,k);return val({pos:'B',bal:x.bal,st:x.st})};
+  const eqOf=l=>{const x=Math.min(255,Math.round(X0*l));return val({pos:'B',bal:2,st:{m:x,p:x,r:x,f:x,a:x,c:x}})};
+  /* 従来のチームと同じ合計（打者＝OLNの形、投手＝ROTM＋救援） */
+  /* 合わせる物差し：打者＝ミート＋パワーの相対値の合計、投手＝球威の相対値の合計（試合での強さそのもの） */
+  const rv=m=>cl(.5*Math.pow(Math.max(m,0)*.955,SG),0,1.9),offOf=(lvl,a)=>{const sh=bShp(a);return WM*rv(lvl*sh.m)+WP*rv(lvl*sh.p)};
+  const TB=OLN.reduce((a,o)=>a+WM*rv(o.m)+WP*rv(o.p),0),PL0=[...ROTM,1,1.12,.85,.8],PWt=[.14,.14,.14,.14,.14,.075,.075,.075,.075],TP=[...ROTM,1,1.12,.85,.8].reduce((a,l,k)=>a+PWt[k]*rv(l),0);
+  const P=pat.P.map(([o,a])=>({o,a})).concat([{o:pat.md,a:'mid'},{o:Math.max(50,pat.md-4),a:'mid'}]);
+  /* 所属選手の割り当て（持ち味が近い枠・主力ほど上位の枠） */
+  const LN=linkIx()[st[4]]||{B:[],P:[]},prof=i=>{const r=DATA.db[i];const v=[r[4],r[5],r[6],r[7],r[8],r[9]].map(x=>x||1),mn=v.reduce((a,b)=>a+b,0)/6;return v.map(x=>x/mn)},
+    sim=(pv,a)=>{const z=BAR[a]||BAR.all,av=[z.m,z.p,z.r,z.a,z.f,z.c],m=av.reduce((x,y)=>x+y,0)/6;let d=0;pv.forEach((x,k)=>d+=Math.abs(x-av[k]/m));return -d};
+  const order=B.map((x,k)=>k).sort((a,b)=>B[b].o-B[a].o),asg={},taken=new Set();
+  LN.B.filter(i=>DATA.db[i][1]==='B').forEach((i,j)=>{const pv=prof(i);let best=-1,bv=-1e9;order.forEach((k,rk)=>{if(taken.has(k))return;const v=sim(pv,B[k].a)-rk*.12;if(v>bv){bv=v;best=k}});if(best>=0){taken.add(best);asg[best]=i}});
+  const pasg={},pt=new Set();LN.P.filter(i=>DATA.db[i][1]==='P').forEach((i,j)=>{const lowS=(DATA.db[i][12]||0)<90;const pref=lowS?[6,5,1,2,3,4,7,8,0]:[0,1,2,6,5,3,4,7,8];const k=pref.find(x=>!pt.has(x));if(k!=null){pt.add(k);pasg[k]=i}});
+  /* 全体の高さを合わせる：まず全員自動生成として係数を決める */
+  const fitB=c=>B.reduce((a,x,k)=>a+offOf(c*x.o/70,x.a),0),fitP=c=>P.reduce((a,x,k)=>a+PWt[k]*rv(c*x.o/70*((PAR[x.a]||PAR.mid).q)),0);
+  const solve=(f,T)=>{let lo=.1,hi=4;for(let k=0;k<36;k++){const md=(lo+hi)/2;if(f(md)<T)lo=md;else hi=md}return lo};
+  const cB=solve(fitB,TB),cP=solve(fitP,TP);
+  /* 守備・走力・肩も従来のチームの合計に合わせる（守備型ばかりで鉄壁にならないように） */
+  const TD=OLN.reduce((a,o)=>a+rv(o.f)+rv(o.c)+rv(o.a)+rv(o.r),0),fitD=d=>B.reduce((a,x)=>{const sh=bShp(x.a),l=cB*x.o/70;return a+rv(l*sh.f*d)+rv(l*sh.c*d)+rv(l*sh.a*d)+rv(l*sh.r*d)},0);dF=solve(fitD,TD);
+  return TPL[key]={pat:pat.n,ps,B,P,asg,pasg,cB,cP,n0,X0,TB,TP,PWt,absB,eqOf,rv,R0:hs(st[4]+'#ros')>>>0}}
+/* 所属選手の選手データを、チームでの役割（枠の強さ）まで引き上げる。下げはしない */
+let RDONE=false;
+function applyRosterData(){if(RDONE)return;RDONE=true;const done=new Set();
+  /* 弾道4はNPBの4番打者以上の証：草野球・社会人の選手データは弾道3まで */
+  DATA.db.forEach(r=>{if((r[2]==='草野球'||r[2]==='社会人')&&r[3]>=4)r[3]=3});
+  STG.forEach(st=>{if(!st[4]||done.has(st[4]))return;done.add(st[4]);const L=linkIx()[st[4]];if(!L)return;const pl=tmPlan(st);
+    Object.entries(pl.asg).forEach(([k,i])=>{k=+k;const r=DATA.db[i];if(r[1]!=='B')return;const x=pl.B[k],sh=bShp(x.a),l=pl.cB*x.o/70,rel=v=>pl.rv(Math.max(v,.5)/(pl.X0/.955)),T=WM*pl.rv(l*sh.m)+WP*pl.rv(l*sh.p),cur=()=>WM*rel(r[4])+WP*rel(r[5]);if(cur()>=T)return;
+      /* 打撃の物差し（ミート重視）で、枠の強さに届くまで能力を引き上げる。持ち味（能力の比率）はそのまま */
+      const base=[r[4],r[5],r[6],r[7],r[8],r[9]];let lo=1,hi=8;const ap=f=>{for(let q=0;q<6;q++)r[4+q]=Math.min(255,Math.round(base[q]*f))};for(let q=0;q<30;q++){const md=(lo+hi)/2;ap(md);if(cur()<T)lo=md;else hi=md}ap(hi);delete DBV[i];r.rb=1});
+    Object.entries(pl.pasg).forEach(([k,i])=>{k=+k;const r=DATA.db[i];if(r[1]!=='P')return;const x=pl.P[k],tg=pl.eqOf(pl.cP*x.o/70)*lgDiv(st[0]),cur=dbVal(i);if(cur>=tg)return;
+      const b0=[vOf(r[10]),r[11],r[12]];let lo=1,hi=6;const ap=f=>{r[10]=kmh(Math.min(255,b0[0]*(1+(f-1)*.35)));r[11]=Math.min(255,Math.round(b0[1]*f));r[12]=Math.min(255,Math.round(b0[2]*f))};for(let q=0;q<28;q++){const md=(lo+hi)/2;ap(md);delete DBV[i];if(val(dbP(i))<tg)lo=md;else hi=md}ap(hi);delete DBV[i];r.rb=1})});
+  for(const k in DBV)delete DBV[k];LKX=null}
+
 const nOfT=tgt=>{const mx=genOpp(255);if(tgt>=mx)return Math.sqrt(tgt/mx);let lo=0,hi=255;for(let i=0;i<22;i++){const md=(lo+hi)/2;if(genOpp(md)<tgt)lo=md;else hi=md}return lo/255};
 let ORC={};
-function oppRoster(st){const g=goneSet(),ck=st[0]+'|'+st[4]+'|'+[...g].sort().join(',')+'|'+JSON.stringify(S.tx||{})+'|'+giaDeb(st[4])+'|'+JSON.stringify((S.giaX||{})[st[4]]||0);if(ORC[ck])return ORC[ck];if(Object.keys(ORC).length>60)ORC={};return ORC[ck]=oppRoster0(st)}
+function oppRoster(st){const g=goneSet(),ck=st[0]+'|'+st[4]+'|'+[...g].sort().join(',')+'|'+JSON.stringify(S.tx||{})+'|'+JSON.stringify((S.giaX||{})[st[4]]||0)+'|'+(S.roster||[]).map(p=>p.db).filter(x=>x!=null).length;if(ORC[ck])return ORC[ck];if(Object.keys(ORC).length>60)ORC={};return ORC[ck]=oppRoster0(st)}
 function oppRoster0(st){let r=hs(st[4]+'#'+st[0])>>>0;const R=()=>{r=(r+0x6D2B79F5)>>>0;let t=r;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};
   const fr=/MLB|3A|WBC|グローバル|殿堂/.test(st[1])&&!/日本|チャイニーズ|韓国/.test(st[4]),used=new Set(),gn=()=>{for(let k=0;k<20;k++){const n=fr?NFF[Math.floor(R()*NFF.length)]+'・'+NFL[Math.floor(R()*NFL.length)]:NJS[Math.floor(R()*NJS.length)]+' '+NJG[Math.floor(R()*NJG.length)];if(!used.has(n)){used.add(n);return n}}return st[4]+'の選手'};
-  const jit=()=>.92+R()*.16,rv=m=>cl(.5*Math.pow(m*.955,SG),0,1.9),sup=R()<.18;
-  const B=OLN.map(o=>{const j=jit();return {name:gn(),t:o.t,m:rv(o.m*j),p:rv(o.p*j),r:rv(o.r*jit()),f:rv(o.f*jit()),c:rv(o.c*jit()),a:rv(o.a*jit()),bal:o.bal}});
-  const mkP=(m,nm,tag)=>({name:gn(),rl:nm,q:rv(m),k:rv(m*jit()),m,ip:cl(Math.round(5.5+(m-1)*6),4,8),tag});
-  const rot=ROTM.map((m,i)=>mkP(i===0&&sup?1.55:m*jit(),ROTN[i],i===0&&sup?'不相応な超エース':''));
-  const pen={clo:mkP(1.12*jit(),'守護神'),set:mkP(1*jit(),'セットアッパー'),mid:[mkP(.85*jit(),'中継ぎ'),mkP(.8*jit(),'中継ぎ')]};
-  // 実在の所属選手を差し込む（チーム戦力 n0 に対する相対値に変換）
-  const LN=linkedNow(st[4]);let star=[];
-  if(LN.B.length||LN.P.length){const n0=Math.max(.05,nOfT(st[2]*(1-giaDeb(st[4])))),x0=Math.min(255,n0*255),P0=pR({pos:'P',role:'SP',name:'o',fat:0,st:{v:x0,k:x0,s:x0,b:x0},ps:[{t:'SL',l:1+Math.round(x0/255*6)},{t:'FK',l:1+Math.round(x0/255*5)}]});if(n0>1){P0.q*=n0;P0.k=Math.min(1.3,P0.k*n0)}
-    const PC=linkIx().__pc,lvF=(i,b0)=>b0+.36*((PC[i]??.5)-.5)+(DATA.db[i][22]?.18:0),shp=(v,av)=>cl(Math.pow(Math.max(v,.01)/Math.max(av,.01),.45),.75,1.3);
-    const fs=[3,2];LN.B.slice(0,2).forEach((i,j)=>{const b=bR(dbP(i)),rr=DATA.db[i],k=rr[22]&&rr[5]<rr[4]&&rr[6]>=200?0:fs.shift(),o=B[k],L=lvF(i,1.08),av=(b.m+b.p+b.r+b.f+b.c+b.a)/6,z=x=>rv(cl(L*shp(x,av),.7,1.75));B[k]={name:DATA.db[i][0],t:o.t,m:z(b.m),p:z(b.p),r:z(b.r),f:z(b.f),c:z(b.c),a:z(b.a),bal:DATA.db[i][3]||o.bal,db:i};star.push(i)});
-    const lp=(i,b0)=>{const pp=pitOf(i),q=pR(pp),m=lvF(i,b0),av=(q.q+q.k)/2;return {name:DATA.db[i][0],q:rv(cl(m*shp(q.q,av),.7,1.75)),k:rv(cl(m*shp(q.k,av),.7,1.75)),m,ip:cl(Math.round(5+(pp.st.s||0)/255*3+(m-1)*4),4,8),db:i}};
-    if(LN.P[0]!=null){const sp0=sup&&!DATA.db[LN.P[0]][22],a=lp(LN.P[0],sp0?1.02:1.12);if(sp0)rot[1]={...a,rl:ROTN[1],tag:''};else rot[0]={...a,rl:ROTN[0],tag:''};star.push(LN.P[0])}
-    if(LN.P[1]!=null){const a=lp(LN.P[1],.95);pen.set={...a,rl:'セットアッパー',ip:2,tag:''};star.push(LN.P[1])}}
-  /* 引き抜かれた名簿の選手（6人目）の枠は、控え（0.7/0.65の格）が埋める */
-  const gx=(S.giaX||{})[st[4]];if(gx){if(gx.k==='B'&&B[gx.s]){const o=OLN[gx.s];B[gx.s]={name:gn(),t:o.t,m:rv(.7),p:rv(.7),r:rv(.75),f:rv(.75),c:rv(.75),a:rv(.75),bal:2}}else if(gx.k==='R'&&rot[gx.s])rot[gx.s]={...mkP(.65,ROTN[gx.s],''),rl:ROTN[gx.s]}}
+  const pl=tmPlan(st),g=goneSet(),gx=(S.giaX||{})[st[4]],X0=pl.X0,rel=x=>cl(.5*Math.pow(Math.max(x,.5)/(X0/.955),SG),0,1.9),jt=()=>.92+R()*.16,rv=m=>cl(.5*Math.pow(m*.955,SG),0,1.9);
+  const nm=[];for(let k=0;k<20;k++)nm.push(gn());
+  /* 所属選手（選手データの能力）を含めて、チームの合計が従来どおりになるよう、自動生成の選手の高さを決め直す（最初の名簿で1回だけ） */
+  const lvOfCR0=cr=>{let lo=.1,hi=4;for(let q=0;q<30;q++){const md=(lo+hi)/2;if(pl.eqOf(md)*lgDiv(st[0])<cr)lo=md;else hi=md}return lo};
+  if(!pl.fit2){let oL=0,pL=0;const gB=[],gP=[];pl.B.forEach((x,k)=>{const i=pl.asg[k];if(i!=null){const d=dbP(i).st;oL+=WM*rel(d.m)+WP*rel(d.p)}else gB.push(k)});
+    pl.P.forEach((x,k)=>{const i=pl.pasg[k];if(i!=null)pL+=pl.PWt[k]*pl.rv(lvOfCR0(dbVal(i)));else gP.push(k)});
+    const sv=(f,T)=>{let lo=.05,hi=5;for(let q=0;q<36;q++){const md=(lo+hi)/2;if(f(md)<T)lo=md;else hi=md}return lo},sh=a=>bShp(a);
+    pl.cB=gB.length?sv(c=>oL+gB.reduce((a,k)=>{const x=pl.B[k],z=sh(x.a),l=c*x.o/70;return a+WM*pl.rv(l*z.m)+WP*pl.rv(l*z.p)},0),pl.TB):pl.cB;
+    pl.cP=gP.length?sv(c=>pL+gP.reduce((a,k)=>{const x=pl.P[k];return a+pl.PWt[k]*pl.rv(c*x.o/70*((PAR[x.a]||PAR.mid).q))},0),pl.TP):pl.cP;pl.fit2=1}
+  /* 打者：所属選手（いれば選手データの能力そのまま）／自動生成（枠のOVR×型） */
+  let eqB=0;const B=pl.B.map((x,k)=>{const o=OLN[k],i=pl.asg[k];
+    if(i!=null&&!g.has(i)&&!(S.roster||[]).some(q=>q.db===i)){const d=dbP(i).st,bb=DATA.db[i][3]||2;eqB+=WM*rel(d.m)+WP*rel(d.p);return {name:DATA.db[i][0],t:o.t,m:rel(d.m),p:rel(d.p),r:rel(d.r),f:rel(d.f),c:rel(d.c),a:rel(d.a),bal:bb,db:i}}
+    const gone=i!=null||(gx&&gx.k==='B'&&gx.s===k),lv=gone?pl.cB*pl.P.length*0+pl.cB*((TPAT.find(z=>z.n===pl.pat)||{bn:64}).bn)/70:pl.cB*x.o/70,a=gone?'all':x.a,J={m:jt(),p:jt(),r:jt(),a:jt(),f:jt(),c:jt()},z=pl.absB(lv,a,k,J);eqB+=WM*rel(z.st.m)+WP*rel(z.st.p);
+    return {name:nm[k],t:o.t,m:rel(z.st.m),p:rel(z.st.p),r:rel(z.st.r),f:rel(z.st.f),c:rel(z.st.c),a:rel(z.st.a),bal:z.bal}});
+  /* 投手：先発5・セット・抑え・中継ぎ2 */
+  let eqP=0;const lvOfCR=cr=>{let lo=.1,hi=4;for(let q=0;q<30;q++){const md=(lo+hi)/2;if(pl.eqOf(md)*lgDiv(st[0])<cr)lo=md;else hi=md}return lo};
+  const mkP=(k,rl)=>{const x=pl.P[k],i=pl.pasg[k],A=PAR[x.a]||PAR.mid;
+    if(i!=null&&!g.has(i)&&!(S.roster||[]).some(q=>q.db===i)){const m=lvOfCR(dbVal(i)),pp=pitOf(i);eqP+=pl.PWt[k]*pl.rv(m);return {name:DATA.db[i][0],rl,q:rv(m),k:rv(m*((pp.st.k||60)>=(pp.st.s||60)?1.05:.97)),m,ip:cl(Math.round(5+(pp.st.s||0)/255*3+(m-1)*4),4,8),db:i,tag:''}}
+    const gone=i!=null||(gx&&gx.k==='R'&&gx.s===k),m=gone?pl.cP*Math.max(50,(TPAT.find(z=>z.n===pl.pat)||{md:64}).md-4)/70:pl.cP*x.o/70;eqP+=pl.PWt[k]*pl.rv(m*A.q);
+    return {name:nm[9+k],rl,q:rv(m*A.q),k:rv(m*A.k*jt()),m,ip:cl(Math.round(5.5+(m-1)*6+A.ip),4,9),tag:!gone&&k===0&&x.o>=90?'絶対的エース':''}};
+  const rot=[0,1,2,3,4].map(k=>mkP(k,ROTN[k])),pen={set:mkP(5,'セットアッパー'),clo:mkP(6,'守護神'),mid:[mkP(7,'中継ぎ'),mkP(8,'中継ぎ')]};
+  pen.set.ip=2;pen.clo.ip=1;pen.mid.forEach(x=>x.ip=2);
+  const star=[...Object.values(pl.asg),...Object.values(pl.pasg)].filter(i=>!g.has(i));
   const def={f:B.reduce((a,b)=>a+b.f,0)/9,c:B.reduce((a,b)=>a+b.c,0)/9,a:B.reduce((a,b)=>a+b.a,0)/9};
-  return {B,rot,pen,def,sup,star}}
+  /* チーム戦力＝個人の合計（はじめは従来の戦力と同じ。引き抜かれると下がる） */
+  const pw=st[2]*(.5*eqB/pl.TB+.5*eqP/pl.TP);
+  return {B,rot,pen,def,sup:rot[0].tag!=='',star,pw,pat:pl.pat}}
 const pAvail=p=>!(p.lg===(S.gno||0)-1&&(p.cd||0)>=2)&&(p.fat||0)<80&&p.rest!==(S.gno||0);
 const isLong=p=>(p.st.s||0)>=160;
 /* スタミナ→球数の目安（ランク表）：G20-35 F40-55 E60-75 D80-90 C95-105 B110-115 A120-125 S130-140 */
@@ -970,7 +1055,8 @@ function previewCard(st){setAway();const rent=S.roster.some(p=>p.rent)&&!rentOK(
   return `<div class="sec">予告先発<span>${when}の試合${rent?'（練習試合）':''}</span></div><div class="card"><div style="display:flex;justify-content:space-between;gap:8px;font-size:13px"><div>相手 <b>${esc(pst[4])}</b><br>先発：<b>${esc(o.name)}</b>（${esc(o.rl)}）${o.tag?` <span class="pill r">${esc(o.tag)}</span>`:''}</div><div style="text-align:right">うち<br>先発：<b>${mine?esc(mine.name):'—'}</b>${mine&&mine.fat>=40?' <span class="pill r">疲労</span>':''}</div></div>${(()=>{const GL=gameLineup(mine);return `<div class="mut" style="margin-top:4px;font-size:11px">${S.dh===false?'DHなし':'DHあり'}${S.dh!==false?'・大谷ルール'+(S.oht!==false?'あり':'なし'):''}${GL.tw?`　二刀流 ${esc(GL.tw.name)} が先発${GL.off?'（投手として打席へ）':'（投打兼任）'}`:''}</div>`})()}<div class="mut" style="margin-top:4px">予想勝率 <b style="color:var(--tx)">${Math.round(PVC.p*100)}%</b>　（打順や先発を変えると予想も変わります）</div>${mUpBox(pst,o,mine)}</div>`}
 /* 力関係（すべて野手換算CR）：攻め＝うちの打線 vs 相手先発、守り＝うちの先発・勝ちパ vs 相手打線 */
 function mUpBox(pst,o,mine){try{const n=oppOf(pst).n,f=x=>Math.min(255,Math.round(n*255*x*.955)),d=pDiv();
-  const oBat=OLN.reduce((a,q)=>a+val({pos:'B',bal:q.bal,st:{m:f(q.m),p:f(q.p),r:f(q.r),f:f(q.f),a:f(q.a),c:f(q.c)}}),0)/OLN.length;
+  /* 相手打線は実際の名簿の選手から（相対値→能力に戻してCRを計算） */
+  const OR=oppRoster(pst),inv=v=>Math.min(255,Math.round(n*255*Math.pow(Math.max(v,1e-4)/.5,1/SG))),oBat=OR.B.reduce((a,b)=>a+val({pos:'B',bal:b.bal||2,st:{m:inv(b.m),p:inv(b.p),r:inv(b.r),f:inv(b.f),a:inv(b.a),c:inv(b.c)}}),0)/OR.B.length;
   /* 相手先発は、相手打線と同じ物差し（チーム基準×その投手の格）で野手換算 */
   const g=x=>f((o.m||1)*x),oSP=val({pos:'B',bal:2,st:{m:g(1),p:g(1),r:g(1),f:g(1),a:g(1),c:g(1)}});
   const L=lineup().slice(0,9),uBat=L.length?L.reduce((a,p)=>a+val(p),0)/L.length:0,uSP=mine?pitcherDayVal(mine)/d:0,RL=relievers(),uRP=RL.length?RL.reduce((a,p)=>a+val(p),0)/RL.length/d:0;
@@ -1314,41 +1400,40 @@ function shopBuy(k){const it=IT(),td=bbD(),B=S.roster.filter(p=>!p.rent),sel=B.f
   if(pt==null)return;const c=ipr(pt);if(S.cash<c||S.cash<0)return;if(pt>=5000&&!confirm(nm+' を '+money(c)+' で購入しますか？'))return;
   S.cash-=c;run();S.log.unshift({d:td,t:'🛒 '+nm+' '+money(-c)});PVC=null;save();toast('🛒 '+nm)}
 document.addEventListener('change',e=>{const id=e.target.id;if(!id||!id.startsWith('shp_'))return;SHP[id.slice(4)]=e.target.value;render()});
-/* ===== ジャイアニズム（即戦力🧲）：同じリーグに3シーズン以上いたら、リーグ最強チームの所属選手を「そのチームで戦っていた強さ」で引き抜ける =====
+/* ===== ストロークの逆鱗（即戦力🧲）：同じリーグに3シーズン以上いたら、リーグ最強チームの所属選手を「そのチームで戦っていた強さ」で引き抜ける =====
    値段：引き抜き後の強さで計算した相場×1.15（救済なので割増は控えめ）
    弱体化：抜けた選手と、穴埋めの選手の力の差が、そのチーム全体（打者9＋投手9）の何％かで、チームの戦力を下げる */
-const giaDeb=t=>Math.min(.5,((S.gia||{})[t]||0));
+const giaDeb=t=>0;
 function giaTop(){const ci=compOf(S.lv);if(ci<0||COMP[ci].t!=='L')return null;const m=cmp();if((m.ss||1)<3)return null;let best=null;Object.keys(m.T).forEach(n=>{if(n==='__us')return;const st=STG.find(x=>x[4]===n);if(st&&(!best||st[2]>best[2]))best=st});return best}
-function giaInfo(i,st){const r=DATA.db[i],n0=Math.max(.05,nOfT(st[2]*(1-giaDeb(st[4])))),PC=linkIx().__pc,lvJ=(j,b0)=>b0+.36*((PC[j]??.5)-.5)+(DATA.db[j][22]?.18:0),lv=b0=>lvJ(i,b0),LN0=linkedNow(st[4]),LN={B:LN0.B.includes(i)||r[1]!=='B'?LN0.B:[i,...LN0.B],P:LN0.P.includes(i)||r[1]!=='P'?LN0.P:[i,...LN0.P]};
-  const eqOf=m=>{const x=Math.min(255,Math.round(n0*255*m*.955));return val({pos:'B',bal:2,st:{m:x,p:x,r:x,f:x,a:x,c:x}})};
-  const isP=r[1]==='P',slot=isP?LN.P.indexOf(i):LN.B.indexOf(i),L=isP?lv(slot===0?1.12:.95):lv(1.08),eq=eqOf(L),tgt=isP?eq*pDiv():eq;
-  /* 穴埋めは控え（野手0.85・投手0.8の格）。レギュラーでない選手（野手3人目〜・投手3人目〜）は影響3割 */
-  /* 穴埋め＝残った中で一番いい選手（同じチームから4人目以降を抜くときは、控えも底をついて0.7/0.65の格）（控えの所属選手がいればその格、いなければ控えの0.85/0.8）。差が小さい層の厚いチームほど落ちない */
-  const same=(isP?LN.P:LN.B).filter(j=>j!==i&&!S.bought.includes(j)),reg=slot<2,nxt=same.filter(j=>(isP?LN.P:LN.B).indexOf(j)>=2).map(j=>isP?lvJ(j,.95):lvJ(j,1.08)).reduce((a,b)=>Math.max(a,b),0),LA=linkIx()[st[4]]||{B:[],P:[]},nOut=[...new Set([...LA.B,...LA.P])].filter(j=>j!==i&&S.bought.includes(j)).length,deep=nOut>=3,rep=Math.max(deep?(isP?.65:.7):(isP?.8:.85),reg?nxt*.95:0),drop=Math.max(0,eq-eqOf(rep))*(reg?1:.3),tot=OLN.reduce((a,o)=>a+eqOf((o.m+o.p)/2),0)+ROTM.reduce((a,m)=>a+eqOf(m),0)+eqOf(1.12)+eqOf(1)+eqOf(.85)+eqOf(.8);
-  /* 偉大な選手（エース・看板打者）は、穴の大きさを2倍で評価：抜かれたチームはシーズン通して大きく落ちる */
-  return {tgt,eq,deb:drop/tot,core:r[21]===0,star:!!r[22]}}
-function giaMake(i,tgt){const ps=mkAll(DATA.db[i],i),p=ps[0],ks=p.pos==='B'?BAT:['k','s','v'],base={...p.st};let lo=1,hi=4;
-  const ap=f=>{ks.forEach(k=>{p.st[k]=k==='v'?Math.min(255,Math.round(base.v*(1+(f-1)*.35))):Math.min(255,Math.round(base[k]*f))})};
-  ap(1);if(val(p)<tgt){for(let k=0;k<24;k++){const md=(lo+hi)/2;ap(md);if(val(p)<tgt)lo=md;else hi=md}ap(hi)}p.gia=1;return ps}
+/* 引き抜いたときの弱体化＝名簿から抜いて控えが入った後の、個人の合計の差（実際の名簿で計算） */
+function pwWithout(st,mut){const g0=S.gone?[...S.gone]:null,x0=S.giaX?JSON.parse(JSON.stringify(S.giaX)):null;ORC={};const a=oppRoster(st).pw;mut();ORC={};const b=oppRoster(st).pw;S.gone=g0;S.giaX=x0;ORC={};return a>0?Math.max(0,(a-b)/a):0}
+function giaInfo(i,st){const r=DATA.db[i],deb=pwWithout(st,()=>{goneSet();S.gone=[...(S.gone||[]),i]});return {deb,core:r[21]===0,star:!!r[22]}}
+function giaMake(i){const ps=mkAll(DATA.db[i],i);ps[0].gia=1;return ps}
 /* 6人目：所属選手を全員引き抜いたあと、今の名簿で一番の無名選手（データなし選手として加入） */
-function giaSixth(st){if((S.giaX||{})[st[4]])return null;const OR=oppRoster(st),c=[];
-  OR.B.forEach((b,k)=>{if(b.db==null)c.push({k:'B',s:k,name:b.name,lvl:(OLN[k].m+OLN[k].p)/2,t:OLN[k].t})});
-  OR.rot.forEach((x,k)=>{if(x.db==null&&!x.tag)c.push({k:'R',s:k,name:x.name,lvl:x.m||ROTM[k],t:ROTN[k]})});
-  const b=c.sort((a,b)=>b.lvl-a.lvl)[0];if(!b)return null;
-  const n0=Math.max(.05,nOfT(st[2]*(1-giaDeb(st[4])))),eqOf=m=>{const x=Math.min(255,Math.round(n0*255*m*.955));return val({pos:'B',bal:2,st:{m:x,p:x,r:x,f:x,a:x,c:x}})};
-  const eq=eqOf(b.lvl),tot=OLN.reduce((a,o)=>a+eqOf((o.m+o.p)/2),0)+ROTM.reduce((a,m)=>a+eqOf(m),0)+eqOf(1.12)+eqOf(1)+eqOf(.85)+eqOf(.8);
-  const isP=b.k==='R',deb=Math.max(0,eq-eqOf(isP?.65:.7))/tot,tgt=isP?eq*pDiv():eq;return {...b,isP,eq,tgt,deb}}
-function giaMakeX(X){const cls=(STG.find(x=>x[4]===giaTop()[4])||[])[1]||'';const pool=DATA.db.map((r,i)=>i).filter(i=>DATA.db[i][1]===(X.isP?'P':'B')&&!DATA.db[i][16]&&!DATA.db[i][20]&&DATA.db[i][2]==='草野球');
-  const tpl=pool.sort((a,b)=>Math.abs(dbVal(a)-X.tgt/3)-Math.abs(dbVal(b)-X.tgt/3))[0],ps=giaMake(tpl,X.tgt);ps.forEach(q=>{q.db=null;q.cn=1;q.name=X.name;q.cls='草野球'});return ps}
+function giaSixth(st){if((S.giaX||{})[st[4]])return null;const pl=tmPlan(st),OR=oppRoster(st),c=[];
+  OR.B.forEach((b,k)=>{if(b.db==null&&pl.asg[k]==null)c.push({k:'B',s:k,name:b.name,o:pl.B[k].o,a:pl.B[k].a,t:OLN[k].t})});
+  OR.rot.forEach((x,k)=>{if(x.db==null&&pl.pasg[k]==null)c.push({k:'R',s:k,name:x.name,o:pl.P[k].o,t:ROTN[k]})});
+  const b=c.sort((a,b)=>b.o-a.o)[0];if(!b)return null;const isP=b.k==='R';
+  const tgt=isP?pl.eqOf(pl.cP*b.o/70)*lgDiv(st[0]):(()=>{const z=pl.absB(pl.cB*b.o/70,b.a,b.s);return val({pos:'B',bal:z.bal,st:z.st})})();
+  const deb=pwWithout(st,()=>{S.giaX={...(S.giaX||{}),[st[4]]:{k:b.k,s:b.s,name:b.name}}});return {...b,isP,tgt,deb}}
+function giaMakeX(X){const pool=DATA.db.map((r,i)=>i).filter(i=>DATA.db[i][1]===(X.isP?'P':'B')&&!DATA.db[i][16]&&!DATA.db[i][20]&&DATA.db[i][2]==='草野球');
+  const tpl=pool.sort((a,b)=>Math.abs(dbVal(a)-X.tgt/3)-Math.abs(dbVal(b)-X.tgt/3))[0],ps=mkAll(DATA.db[tpl],tpl),p=ps[0],ks=p.pos==='B'?BAT:['k','s','v'],base={...p.st};let lo=1,hi=6;
+  const ap=f=>{ks.forEach(k=>{p.st[k]=k==='v'?Math.min(255,Math.round(base.v*(1+(f-1)*.35))):Math.min(255,Math.round(base[k]*f))})};
+  ap(1);if(val(p)<X.tgt){for(let k=0;k<26;k++){const md=(lo+hi)/2;ap(md);if(val(p)<X.tgt)lo=md;else hi=md}ap(hi)}
+  if(p.pos==='B'){const pl=tmPlan(giaTop());const z=pl.absB(1,X.a||'all',X.s);p.bal=Math.min(p.bal||2,z.bal)}
+  ps.forEach(q=>{q.db=null;q.cn=1;q.name=X.name;q.cls='草野球';q.gia=1});return ps}
 function giaList(){const st=giaTop();if(!st)return null;const LN=linkedNow(st[4]),pool=[...new Set([...LN.B,...LN.P])].filter(i=>!S.bought.includes(i));if(!pool.length)return {st,ids:[],x:giaSixth(st)};
   let r=hs(bbD()+'#gia')>>>0;const R=()=>{r=(r*1103515245+12345)>>>0;return r/4294967296};const core=pool.filter(i=>DATA.db[i][21]===0||DATA.db[i][22]),pick=[];
   if(core.length)pick.push(core[Math.floor(R()*core.length)]);const rest=pool.filter(i=>!pick.includes(i)).sort(()=>R()-.5);while(pick.length<3&&rest.length)pick.push(rest.shift());return {st,ids:pick}}
 
-function giaCard(){const G=giaList();if(!G)return '';const st=G.st,d=giaDeb(st[4]);
-  const rows=G.ids.map(i=>{const r=DATA.db[i],I=giaInfo(i,st),ps=giaMake(i,I.tgt),p=ps[0],cr=val(p),pr=Math.round(ownPrice(p)*1.15),ok=S.cash>=pr;
-    return `<div class="row" style="border-color:#c0392b"><span class="pill">${r[1]==='B'?'野手':'投手'}</span><div class="nm">${esc(r[0])} <span class="pill" style="background:#c0392b;color:#fff">🧲 即戦力</span>${I.star?' <span class="pill" style="background:#7a1fa2;color:#fff">看板</span>':I.core?' <span class="pill y">主力</span>':''}<small>CR ${fmt(cr)}${r[1]==='P'?`（野手換算 ${fmt(bEq(cr))}）`:''}　元のCR ${fmt(dbVal(i))}<br>${esc(st[4])}の戦力 −${(I.deb*100).toFixed(1)}%</small></div><button class="btn ${ok?'g':''}" data-a="gia" data-i="${i}" ${ok?'':'disabled'}>引き抜く<br><small>${money(pr)}</small></button></div>`}).join('');
-  const X=G.x;const xrow=X?(()=>{const ps=giaMakeX(X),p=ps[0],cr=val(p),pr=Math.round(ownPrice(p)*1.15),ok=S.cash>=pr;return `<div class="row" style="border-color:#c0392b"><span class="pill">${X.isP?'投手':'野手'}</span><div class="nm">${esc(X.name)} <span class="pill" style="background:#c0392b;color:#fff">🧲 即戦力</span> <span class="pill">名簿の${esc(X.t)}</span><small>CR ${fmt(cr)}${X.isP?`（野手換算 ${fmt(bEq(cr))}）`:''}　所属選手データなし<br>${esc(st[4])}の戦力 −${(X.deb*100).toFixed(1)}%</small></div><button class="btn ${ok?'g':''}" data-a="giax" ${ok?'':'disabled'}>引き抜く<br><small>${money(pr)}</small></button></div>`})():'';
-  return `<div class="sec">🧲 ジャイアニズム（即戦力）<span>${esc(st[4])}から</span></div><div class="mut" style="margin:-2px 2px 8px">同じリーグに3シーズン以上いるので解放中。リーグ最強チームの選手を「そのチームで戦っていた強さ」のまま引き抜けます（相場の1.15倍）。抜くほど相手の戦力が下がります${d?`（現在 −${(d*100).toFixed(1)}%）`:''}。毎日入れ替わり、残っていれば主力が必ず並びます</div>${rows||xrow||'<div class="empty">もう引き抜ける選手がいません</div>'}`}
+function giaCard(){const G=giaList();if(!G)return '';const st=G.st,d=Math.max(0,1-teamPw(st[4])/st[2]);
+  const rows=G.ids.map(i=>{const r=DATA.db[i],I=giaInfo(i,st),ps=giaMake(i),p=ps[0],cr=val(p),pr=Math.round(price(i)*1.15),ok=S.cash>=pr;
+    return `<div class="row" style="border-color:#c0392b"><span class="pill">${r[1]==='B'?'野手':'投手'}</span><div class="nm">${esc(r[0])} <span class="pill" style="background:#c0392b;color:#fff">🧲 即戦力</span>${I.star?' <span class="pill" style="background:#7a1fa2;color:#fff">看板</span>':I.core?' <span class="pill y">主力</span>':''}<small>CR ${fmt(cr)}${r[1]==='P'?`（野手換算 ${fmt(bEq(cr))}）`:''}<br>${esc(st[4])}の戦力 −${(I.deb*100).toFixed(1)}%</small></div><button class="btn ${ok?'g':''}" data-a="gia" data-i="${i}" ${ok?'':'disabled'}>引き抜く<br><small>${money(pr)}</small></button></div>`}).join('');
+  const X=G.x;const xrow=X?(()=>{const ps=giaMakeX(X),p=ps[0],cr=val(p),pr=Math.round(ownPrice(p)*1.3),ok=S.cash>=pr;return `<div class="row" style="border-color:#c0392b"><span class="pill">${X.isP?'投手':'野手'}</span><div class="nm">${esc(X.name)} <span class="pill" style="background:#c0392b;color:#fff">🧲 即戦力</span> <span class="pill">名簿の${esc(X.t)}</span><small>CR ${fmt(cr)}${X.isP?`（野手換算 ${fmt(bEq(cr))}）`:''}　所属選手データなし<br>${esc(st[4])}の戦力 −${(X.deb*100).toFixed(1)}%</small></div><button class="btn ${ok?'g':''}" data-a="giax" ${ok?'':'disabled'}>引き抜く<br><small>${money(pr)}</small></button></div>`})():'';
+  return `<div class="sec">🧲 ストロークの逆鱗（即戦力）<span>${esc(st[4])}から</span></div><div class="mut" style="margin:-2px 2px 8px">同じリーグに3シーズン以上いるので解放中。リーグ最強チームの選手を「そのチームで戦っていた強さ」のまま引き抜けます（相場の1.15倍）。抜くほど相手の戦力が下がります${d?`（現在 −${(d*100).toFixed(1)}%）`:''}。毎日入れ替わり、残っていれば主力が必ず並びます</div>${rows||xrow||'<div class="empty">もう引き抜ける選手がいません</div>'}${gekMsg(st)}`}
+/* ストロークの逆鱗：オーナーのひとこと（日替わり200本） */
+const GEK=["オーナー「{t}が強い？ならその強さごと買えばいいだろう」", "オーナー、本日も逆鱗にご機嫌斜め。電話が3台同時に鳴っています", "「負けた理由？相手に良い選手がいたからだ。じゃあ連れてこい」", "オーナーが{t}の試合中継を見ながら電卓を叩き始めました", "「補強とは、相手の戦力を減らすことでもある」――オーナー語録より", "オーナー「あの4番、うちのユニフォームの方が似合うと思わんか？」", "本日の逆鱗レベル：★★★★☆（茶柱が立たなかったため）", "オーナーが{t}の本拠地の近くに別荘を買いました。偵察用だそうです", "「金で勝利は買えない？じゃあ選手を買う」", "オーナー、朝刊のスポーツ欄を破りました。{t}が1面だったようです", "秘書「オーナー、それは引き抜きでは…」オーナー「移籍だ」", "「契約書は用意した。あとはサインと、相手の涙だけだ」", "オーナーの机の上に{t}の選手名鑑が付箋だらけで置かれています", "「去年の借りは、今年の主力で返してもらう」", "オーナー、ゴルフの最中に{t}の監督の顔を思い出して空振り", "「うちに来れば年俸も上がる、出番も増える、何より私が喜ぶ」", "本日のオーナー：激おこ。ランチは{t}の練習場の向かいの店", "「同じリーグに3年もいて、まだあいつがあっちにいるのはおかしい」", "オーナーが「欲しい選手リスト」を清書し直しています（3回目）", "「{t}のファンには申し訳ないが、私の方が熱心なファンだ」", "オーナー、昨夜の敗戦を思い出してティーカップを2つ割りました", "「スカウト？いらん。もう答えはあそこにいる」", "「勝てないなら、勝ってるチームの選手を味方にすればいい。簡単だ」", "オーナー「{t}の選手寮に年賀状を出しておけ。全員分だ」", "本日の会議議題：①引き抜き ②引き抜き ③その他（引き抜き）", "「育成？もちろん大事だ。でもまずは即戦力だ」", "オーナーが{t}の選手の背番号をメモ帳に書いて眺めています", "「お前の実力はそのチームじゃもったいない」――今日の口説き文句", "オーナー、{t}戦の敗戦ビデオを0.5倍速で見返して静かに震えています", "「財布は分厚く、心は狭く。それが勝者の流儀だ」", "オーナー「チームワーク？うちに来てから育めばいい」", "秘書の机に「逆鱗注意」の張り紙が増えました", "「あのエース、ずいぶんうちを抑えてくれたな…お礼にうちで投げてもらおう」", "オーナー、敗戦の翌朝なのに笑顔。逆に怖いです", "「契約金の桁？数えるな。感じろ」", "オーナーが{t}の球場の売店で全商品を買い占めました。威嚇です", "「卑怯？違う。これは戦略的人材獲得だ」", "オーナー「今日は誰を連れて帰ってくる？手ぶらは許さんぞ」", "本日の逆鱗：昨日の試合のエラーを思い出したため、通常の1.5倍", "「強いチームを倒す方法は2つ。強くなるか、相手を弱くするかだ。両方やる」", "オーナーが{t}の選手のSNSを全部フォローしました", "「うちのベンチには空きがある。あいつの席だ」", "オーナー、交渉に向かう車の中でずっと応援歌を練習しています（うちの）", "「{u}の名にかけて、あの選手は今日うちの選手になる」", "オーナー「迎えの車は出した。帰りの車は出さん」", "秘書「予算が…」オーナー「予算は気合いで増える」", "「負けるのは嫌いだ。でもあいつらが勝つのはもっと嫌いだ」", "オーナー、{t}の順位表を逆さにして眺めています。願掛けです", "「交渉の基本は誠意だ。そして誠意とは金額だ」", "本日のオーナー占い：引き抜き運◎ 金運△ 理性×", "「あの選手の笑顔、うちのベンチで見たい。今すぐ」", "オーナーが{t}のチームカラーの服を全部クローゼットから追い出しました", "「今日の敵は明日の主力」", "オーナー「あの打線、ひとつくらい穴を開けてやろう」", "秘書「お茶です」オーナー「{t}のエースを淹れてくれ」", "「優勝は、まず相手のベストメンバーを崩してからだ」", "オーナー、昨夜の夢でも引き抜いていたそうです", "「うちに来たら焼肉に行こう。毎週だ」――今日の口説き文句", "オーナーが{t}のファンクラブに入会しました。内部調査だそうです", "「金はある。時間もある。足りないのはあいつだけだ」", "オーナー「戦力外？いや、戦力“内”にしてやるんだ」", "今日のオーナーの机：契約書、ペン、ハンコ、胃薬", "「あのチームの強さの秘密？簡単だ、いい選手がいる。だからもらう」", "オーナー、{t}のロゴを見ると眉間のシワが2本増えます", "「感謝はしている。だからこそ、引き取ってやる」", "オーナー「“移籍”って響き、いいよな」", "本日の逆鱗の原因：コンビニで{t}のスポンサー商品が売り切れていた", "「強奪？人聞きが悪い。熱烈歓迎と言え」", "オーナーが交渉用のスーツを新調しました。勝負色は赤", "「去年の順位表、まだ冷蔵庫に貼ってある。忘れないためにな」", "オーナー「{t}の監督には悪いが、今日は眠れない夜になってもらう」", "秘書が「本日も引き抜きですか」と聞く前にオーナーが「そうだ」", "「チームを強くする一番の近道は、強いチームを通ることだ」", "オーナー、{t}の選手の打率を暗唱できるようになりました", "「ドラフト？待てない。今欲しい」", "オーナー「うちのユニフォーム、サイズ全部用意しておけ」", "本日のテーマ：『目には目を、主力には主力を』", "「向こうが泣くか、こっちが泣くか。なら向こうだ」", "オーナー、エレベーターで{t}の関係者と乗り合わせ、ずっと無言で微笑んでいました", "「お前のパワー、うちの打線で見せてくれ」――今日の口説き文句", "オーナーが球団の金庫の前で準備運動をしています", "「同情はする。だが契約はする」", "オーナー「あのチーム、強すぎて見ていて腹が立つ。少し分けてもらおう」", "秘書「先方が怒っています」オーナー「こっちはもっと怒っている」", "「リーグの平和のためだ。強すぎるチームは良くない」（自分は除く）", "オーナー、{t}のマスコットを見てなぜか舌打ち", "「勝利の女神は気まぐれだ。だから先に選手を捕まえておく」", "オーナー「名刺を100枚刷れ。全部{t}の選手に配る」", "本日の逆鱗：前回の対戦でサヨナラ負けした日と同じ曜日のため", "「この1年、ずっと見てた。そろそろうちに来てもいい頃だ」", "オーナーが{t}の練習を双眼鏡で見ています。法律の範囲内です", "「プライドで飯は食えん。でも主力で勝ち星は食える」", "オーナー「うちに来れば、ヒーローインタビューの回数が倍になるぞ」", "秘書「その選手は契約中で…」オーナー「契約は更新するためにある」", "「怒ってない。ちょっと財布が開いてるだけだ」", "オーナー、昨日の負けを“社会勉強”と呼んでいますが、目が笑っていません", "「{t}の皆さん、今日まで育ててくれてありがとう」", "オーナーがスカウト部長に「今日のおすすめは？」と寿司屋の口調で聞いています", "「強いのは認める。だから欲しい」", "オーナー「うちのロッカー、ネームプレートはもう作った」", "本日のオーナー：交渉テーブルを自分で拭いています。本気です", "「ライバルは倒すものじゃない。取り込むものだ」", "オーナー、{t}の勝利の瞬間をテレビで見るたびにチャンネルを替えています", "「あの選手がいなければ、あのチームはただのチームだ」", "オーナー「今日は誰を口説く？迷ったら全員だ」", "秘書の業務日誌：『本日もオーナーは怒っていた』（37日連続）", "「戦力差？埋まらないなら、こっちに引っ越させればいい」", "オーナーが{t}の優勝写真に付箋で“うち”と貼りました", "「金で買えないものもある。でも、あいつは買える」", "オーナー「あのチームのベンチ、少し寂しくしてやろう」", "本日の逆鱗：朝の占いで{t}の監督の星座が1位だった", "「勝負の世界に“遠慮”の二文字はない。あるのは“契約”の二文字だ」", "オーナー、交渉の練習を鏡に向かってしています。迫力がすごい", "「お前はうちに来るために生まれてきた」――今日の口説き文句（毎回言う）", "オーナーが{t}の選手名を寝言で言っていたと家族から報告がありました", "「下剋上？いや、上を下に連れてくるんだ」", "オーナー「強いチームの“強い”の部分だけください」", "秘書「オーナー、落ち着いて」オーナー「落ち着いて引き抜く」", "「今年の目標：優勝。手段：問わない（ルールの範囲で）」", "オーナー、{t}戦のチケットを見るだけでハンコを握りしめます", "「こっちの悔しさ、契約金に上乗せしておいた」", "オーナー「あいつのサインはうちの色紙にもらう」", "本日の逆鱗レベル：★★★★★（{t}が連勝中のため）", "「戦力は分け合うものだ。主にうちに」", "オーナーが{t}の首脳陣に菓子折りを送りました。中身は契約書です", "「うちのチーム名、{u}。いい名前だろう？お前にも名乗ってほしい」", "オーナー「強いやつは好きだ。うちにいる強いやつはもっと好きだ」", "秘書「今月の補強費が…」オーナー「来月の分を使え」", "「去年の悔しさを、今年の補強に。それが私の流儀だ」", "オーナー、{t}の選手のヒットを見るたびに“惜しい、うちなら”とつぶやきます", "「人は環境で変わる。うちという環境でな」", "オーナー「迷ってる？迷ってるうちに契約書が届くぞ」", "本日の会議：開始1分で“引き抜く”に決まり、残り59分は祝杯の相談", "「あのチームが強いのは今日まで」", "オーナーが{t}の選手のグッズを買って“予習”しています", "「怒りは燃料だ。そして燃料は満タンだ」", "オーナー「強奪ではない。早めのトレードだ」", "秘書が胃薬を2箱買い足しました。オーナーではなく自分用です", "「うちに来れば、お前の名前で応援歌を作る。歌詞は私が書く」", "オーナー、{t}の監督の会見を見ながら“今のうちに笑っておけ”", "「リスペクトしてる。だからこそ欲しいんだ」", "オーナー「財布の紐？とっくにほどいた」", "本日の逆鱗：昨日の{t}のホームランが、ちょうどオーナーの席の前に飛んできたため", "「ルール上は問題ない。気持ちの上でも問題ない」", "オーナーが会議室のホワイトボードに{t}の打順を書いて、上から順に丸をつけています", "「弱いチームは強くなる努力をする。強いチームは強い選手を集める。うちは両方だ」", "オーナー「今日の補強、ニュースのトップにしてやる」", "秘書「その選手、相手チームの顔ですが…」オーナー「顔ごといただく」", "「戦うなら、相手の一番いい駒を盤の外に出してからだ」", "オーナー、{t}の試合結果を見て“ふむ”と一言。そのあと電話を5本かけました", "「あいつのフルスイング、うちの球場の方が映える」", "オーナー「選手の夢を叶えるのがオーナーの仕事だ。うちで優勝する夢をな」", "本日のオーナー：機嫌は最悪、決断は最速", "「“なんであいつがあっちに”と思った日から、交渉は始まっていた」", "オーナーが{t}の本拠地の天気予報を毎日チェックしています。意味はありません", "「勝ちたい。それ以外の理由はいらない」", "オーナー「迎えのバス、エアコン効かせておけよ」", "秘書の机に{t}の選手の好物リストが置かれていました。接待用です", "「逃がした魚は大きい。だから逃がさない」", "オーナー、昨夜の負けで眠れず、その分契約書を3通書き上げました", "「うちの選手を打ち取った腕、今度はうちのために使ってもらう」", "オーナー「“引き抜き”って言葉、今日から“お迎え”に変えよう」", "本日の逆鱗：{t}のファンに“今年も無理だよ”と言われた（気がした）ため", "「強いのが悪いんじゃない。うちにいないのが悪い」", "オーナーが球団事務所の神棚に{t}の選手名鑑を供えています", "「チャンスは待つものじゃない。お金で作るものだ」", "オーナー「“相場の1.15倍”？安いもんだ、悔しさに比べれば」", "秘書「オーナー、深呼吸を」オーナー「すぅー……よし、引き抜こう」", "「去年はあいつに泣かされた。今年はあいつと笑う」", "オーナー、{t}の勝利の花火を窓から見て、カーテンを閉めました", "「チームの顔？うちの顔にもなれる」", "オーナー「あっちのベンチが寂しくなっても、うちのベンチは賑やかだ」", "本日の口説き文句：「お前のバット、うちの打線の真ん中が空いてるんだ」", "「話し合いで解決しよう。金額の話し合いで」", "オーナーが{t}の試合を見ながら選手ごとに値札を想像しています", "「本気で勝ちに行くとはこういうことだ」", "オーナー「うちの寮、Wi-Fiは最速だぞ」――今日の口説き文句", "秘書「また逆鱗ですか」オーナー「逆鱗はいつも触れられている」", "「この悔しさは、契約書の上でしか晴らせない」", "オーナー、{t}の選手の誕生日をカレンダーに書き込みました。プレゼント作戦です", "「良い選手には良いチームを。つまりうちだ」", "オーナー「あのチーム、ちょっと強すぎない？分けてもらおう、主力を」", "本日のオーナー：朝から“即戦力”と10回つぶやいています", "「負けを認める。だから補強する。だからあいつだ」", "オーナーが交渉に持っていく手土産を選んでいます。札束じゃないものを", "「優勝旗は、強い選手が集まったチームに揺れる」", "オーナー「あの選手の今の年俸、うちの“端数”だ」", "秘書「先方の監督が泣いています」オーナー「うちのファンは笑っている」", "「欲しいと思ったら、それはもう補強ポイントだ」", "オーナー、{t}の連勝ストップを祈って神社に行き、帰りに契約書を出しました", "「たかが野球？されど野球。そして必ず勝つ野球だ」", "オーナー「今日の主役は、うちに来るあいつだ」", "本日の逆鱗：{t}の球団マスコットがオーナーに手を振らなかったため", "「怒りに任せて動くのは良くない。だから冷静に引き抜く」", "オーナーが{t}の選手を“未来のうちの選手”と呼び始めました", "「勝利の方程式、最後のピースはあっちにある」", "オーナー「{u}の逆襲は、今日の契約から始まる」", "オーナー「交渉決裂？その言葉は辞書から消しておいた」", "本日のオーナーの昼食：カツ丼（勝つ・奪う）", "「{t}には感謝状を送ろう。“選手を育ててくれてありがとう”と」"];
+function gekMsg(st){const i=(hs(bbD()+'#gek')>>>0)%GEK.length,t=GEK[i].replace(/\{t\}/g,st[4]).replace(/\{u\}/g,TN());return `<div class="mut" style="margin:6px 2px 10px;padding:8px 10px;border-left:3px solid #c0392b;background:rgba(192,57,43,.06);border-radius:6px">😤 ${esc(t)}</div>`}
 function vS(){
   const ref=refVal(),sps=spList().filter(i=>!S.bought.includes(i)),ids=[...new Set([...nomIds(),...sps,...dayList().filter(i=>!S.bought.includes(i))])].sort((a,b)=>(DATA.db[a][1]==='B'?0:1)-(DATA.db[b][1]==='B'?0:1)||price(a)-price(b)),ng=buffs().nego;
   let h=giaCard()+`<div class="sec">今日のスカウト候補<span>資金 ${money(S.cash)}</span></div><div class="mut" style="margin:-2px 2px 8px">野手8人・投手7人の15人が毎日入れ替わります。今の資金で手が届く選手も必ず入ります（選手の平均Combat Rating（CR） ${fmt(ref)}）。${buffs().eye?`目利きスカウトの掘り出し物 ${Math.min(3,buffs().eye)}枠つき。`:''}${ng?`交渉スカウトで −${ng}%。`:''}</div>`;
@@ -1470,18 +1555,19 @@ document.addEventListener('click',e=>{
   else if(a==='scdgo'){const sc=S.scd,p=S.roster.find(x=>x.id===i);if(!sc||!p||!sc.c.includes(i))return;if(!confirm(p.name+'を退団させますか？'))return;const tw=S.roster.filter(x=>x.twinOf===p.id);S.roster=S.roster.filter(x=>x!==p&&!tw.includes(x));S.exiled=S.exiled||[];S.exiled.push({p,tw,k:sc.k,d:bbD()});S.log.unshift({d:bbD(),t:SCD[sc.k][0]+' 不祥事（'+SCD[sc.k][1]+'）で'+p.name+'が退団'});delete S.scd;PVC=null;PMC={k:'',v:null};save();render();return}
   else if(a==='reget'){const L=S.exiled||[],e=L[+i];if(!e)return;const c=reCost(e);if(S.cash<c||!confirm(e.p.name+'を'+money(c)+'で再獲得しますか？'))return;S.cash-=c;const mx=Math.max(0,...S.roster.map(x=>x.ord||0));e.p.ord=mx+1;S.roster.push(e.p,...(e.tw||[]));L.splice(+i,1);S.log.unshift({d:bbD(),t:'🤝 '+e.p.name+'を再獲得 '+money(-c)});PVC=null;PMC={k:'',v:null};save();render();toast(e.p.name+'が復帰！');return}
   else if(a==='pzauto'){S.pmap={};PVC=null;save();render();toast('守備位置を自動（最適配置）に戻しました')}
-  else if(a==='giax'){const st=giaTop();if(!st)return;const X=giaSixth(st);if(!X)return;const ps=giaMakeX(X),pr=Math.round(ownPrice(ps[0])*1.15);if(S.cash<pr)return;if(!confirm(X.name+'（'+st[4]+'の'+X.t+'）を'+money(pr)+'で引き抜きますか？'))return;
-    S.cash-=pr;S.giaX=S.giaX||{};S.giaX[st[4]]={k:X.k,s:X.s,name:X.name};S.gia=S.gia||{};S.gia[st[4]]=Math.min(.5,(S.gia[st[4]]||0)+X.deb);ps.forEach(q=>q.ord=nextOrd());S.roster.push(...ps);normOrd();ORC={};PVC=null;
-    S.log.unshift({d:bbD(),t:'🧲 ジャイアニズム：'+X.name+'（'+st[4]+'の'+X.t+'）を引き抜き（'+st[4]+'の戦力 −'+(X.deb*100).toFixed(1)+'%）'});save();toast(X.name+'を引き抜いた！')}
-  else if(a==='gia'){const st=giaTop();if(!st)return;const ii=+i,r=DATA.db[ii];if(S.bought.includes(ii))return;const I=giaInfo(ii,st),ps=giaMake(ii,I.tgt),pr=Math.round(ownPrice(ps[0])*1.15);if(S.cash<pr)return;if(!confirm(r[0]+'を'+st[4]+'から'+money(pr)+'で引き抜きますか？'))return;
-    S.cash-=pr;goneSet();S.bought.push(ii);S.gone.push(ii);S.gia=S.gia||{};S.gia[st[4]]=Math.min(.5,(S.gia[st[4]]||0)+I.deb);S.roster.push(...ps);normOrd();ORC={};PVC=null;
-    S.log.unshift({d:bbD(),t:'🧲 ジャイアニズム：'+r[0]+'を'+st[4]+'から引き抜き（'+st[4]+'の戦力 −'+(I.deb*100).toFixed(1)+'%）'});save();toast(r[0]+'を引き抜いた！')}
+  else if(a==='giax'){const st=giaTop();if(!st)return;const X=giaSixth(st);if(!X)return;const ps=giaMakeX(X),pr=Math.round(ownPrice(ps[0])*1.3);if(S.cash<pr)return;if(!confirm(X.name+'（'+st[4]+'の'+X.t+'）を'+money(pr)+'で引き抜きますか？'))return;
+    S.cash-=pr;S.giaX=S.giaX||{};S.giaX[st[4]]={k:X.k,s:X.s,name:X.name};ps.forEach(q=>q.ord=nextOrd());S.roster.push(...ps);normOrd();ORC={};PVC=null;
+    S.log.unshift({d:bbD(),t:'🧲 ストロークの逆鱗：'+X.name+'（'+st[4]+'の'+X.t+'）を引き抜き（'+st[4]+'の戦力 −'+(X.deb*100).toFixed(1)+'%）'});save();toast(X.name+'を引き抜いた！')}
+  else if(a==='gia'){const st=giaTop();if(!st)return;const ii=+i,r=DATA.db[ii];if(S.bought.includes(ii))return;const I=giaInfo(ii,st),ps=giaMake(ii),pr=Math.round(price(ii)*1.15);if(S.cash<pr)return;if(!confirm(r[0]+'を'+st[4]+'から'+money(pr)+'で引き抜きますか？'))return;
+    S.cash-=pr;goneSet();S.bought.push(ii);S.gone.push(ii);S.roster.push(...ps);normOrd();ORC={};PVC=null;
+    S.log.unshift({d:bbD(),t:'🧲 ストロークの逆鱗：'+r[0]+'を'+st[4]+'から引き抜き（'+st[4]+'の戦力 −'+(I.deb*100).toFixed(1)+'%）'});save();toast(r[0]+'を引き抜いた！')}
   else if(a==='buy'){const r=DATA.db[+i],f=price(+i);if(S.cash<f)return;S.cash-=f;goneSet();S.bought.push(+i);S.gone.push(+i);{const tm=teamOf(+i);if(tm)S.log.unshift({d:bbD(),t:'引き抜き：'+r[0]+'を'+tm.t+'から獲得'+(tm.core?'（主力が抜けた！）':'')})}S.roster.push(...mkAll(r,+i));save();toast(r[0]+'が入団！');if(tryMatch(bbD())){tab='t'}if(S.lv<=4){const need=RECRUIT[S.lv];if(heads()>=need)advance();save()}}
   else if(a==='stad'){const n=STAD[S.stad+1];if(!n||S.cash<n[1])return;S.cash-=n[1];S.stad++;save();toast(n[0]+'が完成！')}
   else if(a==='reset'){if(!confirm('野球部のデータを全部消します。よろしいですか？（本体のデータには影響しません）'))return;localStorage.removeItem('bb');init();return}
   render();
 });
 function init(){
+  try{applyRosterData()}catch(e){console.error(e)}
   load();
   if(S)S.roster.forEach(p=>{if(p.db!=null&&DATA.db[p.db]&&!p.hero&&!p.cn)p.name=DATA.db[p.db][0]});
   if(S&&S.roster){normOrd();try{histBackfill()}catch(e){}}
